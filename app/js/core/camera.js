@@ -30,8 +30,11 @@ export class Camera {
 
   fitZoom() {
     const room = this.vw - this.inset.left - this.inset.right - 28;
-    return clamp(room / this.width, MIN_ZOOM, 2);
+    return clamp(room / this.width, 0.05, 2);
   }
+
+  /** A poster-sized PDF page must still fit the screen. */
+  get minZoom() { return Math.min(MIN_ZOOM, this.fitZoom()); }
 
   toWorld(sx, sy) { return { x: sx / this.z + this.x, y: sy / this.z + this.y }; }
   toScreen(wx, wy) { return { x: (wx - this.x) * this.z, y: (wy - this.y) * this.z }; }
@@ -39,7 +42,7 @@ export class Camera {
   /** Zoom while keeping the world point under (sx,sy) still. */
   zoomAt(sx, sy, z) {
     const at = this.toWorld(sx, sy);
-    this.z = clamp(z, MIN_ZOOM, MAX_ZOOM);
+    this.z = clamp(z, this.minZoom, MAX_ZOOM);
     this.x = at.x - sx / this.z;
     this.y = at.y - sy / this.z;
   }

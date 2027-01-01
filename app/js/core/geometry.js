@@ -52,4 +52,10 @@ export function unionBounds(boxes) {
     [Infinity, Infinity, -Infinity, -Infinity]);
 }
 
+/** Moves a point by { k, a, ox, oy, dx, dy }: scale and turn about (ox,oy), then shift. a is degrees, clockwise. */
+export function mover({ dx = 0, dy = 0, k = 1, a = 0, ox = 0, oy = 0 }) {
+  const c = Math.cos(a * Math.PI / 180) * k, s = Math.sin(a * Math.PI / 180) * k;
+  return (x, y) => [ox + (x - ox) * c - (y - oy) * s + dx, oy + (x - ox) * s + (y - oy) * c + dy];
+}
+
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);

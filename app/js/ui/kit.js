@@ -1,5 +1,6 @@
 // Small shared UI pieces: element helper, popover, toast, paper picker.
 import { drawPaper } from '../core/render.js';
+import { label } from './icons.js';
 
 export const $ = (q) => document.querySelector(q);
 export function el(tag, cls = '', text = '') {
@@ -7,6 +8,14 @@ export function el(tag, cls = '', text = '') {
   if (cls) n.className = cls;
   if (text) n.textContent = text;
   return n;
+}
+
+/** A row in a menu: an icon, its words, and what it does. */
+export function item(name, text, fn) {
+  const b = el('button', 'item');
+  b.innerHTML = label(name, text);
+  b.onclick = () => { menu.close(); fn(); };
+  return b;
 }
 
 export const menu = {
@@ -29,6 +38,30 @@ export const menu = {
   close() { $('#menu').hidden = true; this.at = null; },
 };
 addEventListener('pointerdown', (e) => { if (menu.at && !e.target.closest('#menu') && !menu.at.contains(e.target)) menu.close(); }, true);
+
+/**
+ * Asks for a name, or for a yes when value is left out. yes is [icon, words] for the button.
+ * Resolves to the name, to true, or to null if the person thought better of it.
+ */
+export function ask({ title, note = '', value = null, hint = '', yes }) {
+  const d = $('#ask'), field = $('#answer');
+  $('#asktitle').textContent = title;
+  $('#asknote').textContent = note;
+  $('#asknote').hidden = !note;
+  $('#asklabel').hidden = value === null;
+  field.disabled = value === null;
+  field.value = value ?? '';
+  field.placeholder = hint;
+  $('#askyes').innerHTML = label(...yes);
+  return new Promise((ok) => {
+    let out = null;
+    $('#askno').onclick = () => d.close();
+    d.querySelector('form').onsubmit = (e) => { e.preventDefault(); out = value === null ? true : field.value.trim() || hint || null; d.close(); };
+    d.onclose = () => ok(out);
+    d.showModal();
+    if (value !== null) field.select();
+  });
+}
 
 let gone;
 export function toast(text, action, fn) {

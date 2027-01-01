@@ -2,45 +2,66 @@
 
 ## Idea
 
-Carbon copy pads. A white top sheet, a canary second, a rose third, and everything in carbon blue. The colours are not decoration: they tell you which pass you are on.
+A pencil case. Picture covers on the shelf, pens you pull out of a tray, and tabs stuck to the paper. It is bright and friendly, and the page stays clear: no tool sits on top of it.
 
-- White sheet: your notes.
-- Rose sheet: you are writing from memory.
-- Canary and rose edges behind every sheet: there is always a copy underneath.
+- The pen in use slides out of the tray. Its collar shows its ink.
+- The open tab has the colour of its paper, so tab and sheet read as one piece.
+- From memory turns the sheet and the whole desk pink. You always know which pass you are on.
+
+- A folder is a zipped pouch, with its notebooks' colours peeking out.
+- A bookmark is a rose ribbon.
+
+It replaced the carbon copy pad look in January 2027. The paper tones Canary and Night, and the ink names, come from that first look.
 
 ## Tokens
 
-| Name | Value | Use |
-|---|---|---|
-| canary | `#ffd83d` | The shelf's ground, second-sheet edge. Main button at night |
-| carbon | `#22307a` | Top bar, selected tool, pager |
-| deep | `#19235c` | Desk behind the paper, text on light |
-| rose | `#f59bb5` | Third-sheet edge, the From memory tab |
-| rose sheet | `#ffdbe5` | Paper and hint strip in From memory |
-| hot | `#d4145a` | Focus, selection, second-pass ink in Compare, toasts |
-| white | `#ffffff` | Paper, dock, menus |
+They live at the top of `styles.css`. Each has a day and a night value, and night follows the device.
 
-The shelf has a day and a night version. The desk is dark blue in both, so paper always stands out.
+| Name | Day | Night | Use |
+|---|---|---|---|
+| ground | `#d3e7fb` | `#0f1d36` | The shelf |
+| desk | `#c3dafb` | `#14284b` | Behind the paper |
+| blush | `#ffc4d8` | `#4b1d35` | Behind the paper in From memory |
+| card | `#ffffff` | `#213557` | Buttons, menus, dialogs, the pager |
+| tint | `#e6eefa` | `#2f4670` | Quiet buttons and choices on a card |
+| ink | `#13243f` | `#eaf2fd` | Text |
+| act | `#13243f` | `#eaf2fd` | The main button, the chosen option, toasts |
+| tray | `#13243f` | `#0a1529` | The pen tray |
+| hot | `#d4145a` | `#ff7aa8` | Focus and the chosen swatch. Second-pass ink in Compare is always `#d4145a` |
+| memory sheet | `#ffe9f1` | same | Paper in From memory. Also in `render.js`, keep both the same |
 
-**Type.** Familjen Grotesk for everything, 400 to 700, with system fallbacks. The wordmark is set large and tight with a rose second impression slightly out of register. Only the wordmark does that.
+**Covers.** Seven colours and twelve pictures. Each colour sets `--cover`, `--on` (text), `--main`, `--tint` and `--pop`, and the pictures in `art.js` use only those, so every picture works on every colour. "First page" shows the notebook's own page. PDFs and notebooks from before the covers use it.
 
-**Shape.** Paper has near-square corners (3 px). Controls are 8 to 12 px. Shadows are hard offsets, like stacked sheets. No blur, no gradients, except the two-tone Compare tab.
+**Type.** Gabarito for everything, 400 to 800, with system fallbacks. 17 px for reading, never under 14 px.
+
+**Shape.** Buttons 14 px, menus 18 px, dialogs 24 px. Covers are 8 px at the spine and 20 px at the open side. Only things that float have a shadow, and it is soft. No outlines round cards. No blur, no gradients.
 
 ## Layout
 
-- Tools sit in a dock at the side, left or right by choice, so the writing hand does not cover them. On phones it runs along the bottom.
-- The three views sit in the middle of the top bar because they are the product's main idea.
-- Tap a tool to choose it. Tap it again for its colours and width.
+- The tray is at the left edge, or the right by choice, so the writing hand does not cover it. Its barrels carry their names on wide screens and only the tips show on narrow ones. On phones it lies along the bottom and the pens stand up.
+- The three views are tabs on the paper because they are the product's main idea. Paper starts right under them.
+- On screens 1080 px wide or more, the hint and the pager sit beside the paper, and the page is sized to leave them room. Below that the hint is a strip in the sheet's colour. `resize()` in `editor.js` holds the same numbers as `styles.css`.
+- New notebook is the first tile on the shelf, then folders, then notebooks. Backups and the bin are last.
+- Search sits over the shelf and stays there. Under it, one row of chips: Favourites and each tag. Chips add up, and reach into every folder. There is no row until there is a star or a tag.
+- A result shows the place on the page, with the words marked yellow in a rose line. The page opens with the same mark, which goes at the next touch.
+- The panel has two tabs, Pages and Outline. Headings step in by level. The one you are in is tinted.
+- Pens are drawn as pens. The other tools, lasso, text, tape, laser, picture and ruler, are a small grid of icons under them.
+- What is picked up has a dashed rose frame: a corner knob for size, a knob below to turn, and for text a side grip for width. Its menu floats beside it and never covers it.
+- Each new tool explains itself once, in one message, the first time it is chosen.
+- Tap a tool to choose it. Tap it again for all its colours and its width.
 - Panels float over the paper and never resize it.
 
 ## Rules
 
-1. Touch targets are 44 px. The dock's colour and width buttons may be 38 px high because they sit 46 px wide in a column.
+1. Touch targets are 44 px. Ink and width buttons in the narrow tray may be 38 to 40 px one way.
 2. Nothing animates while the pen is down.
-3. Anything destructive can be undone from the message that reports it. Avoid "Are you sure?".
+3. Anything destructive can be undone from the message that reports it. Avoid "Are you sure?". The one exception is deleting for good from the bin, which cannot be undone.
 4. A tool's state is never shown by colour alone.
 5. Respect reduced motion, the dark setting and the iPad's safe areas.
-6. Draw your own icons: 24 px grid, 1.7 px line, round ends.
+6. Draw your own icons: 24 px grid, 1.7 px line, round ends. They live in `icons.js`.
+7. Every button that does something has an icon. Put its words beside it, except in the top bar, the back button, the tray's icon grid, the narrow tray, the pager and under thumbnails, where space is short. Those need an `aria-label`, which also becomes the tooltip. Choices, such as Left or Right, are words only.
+8. One action, one icon, everywhere. Duplicate is never drawn as Copy.
+9. A job that may take over a quarter of a second shows the progress dialog, with Cancel.
 
 ## Voice
 

@@ -1,22 +1,34 @@
 # Data model
 
-IndexedDB database `ink-twice`, version 1. Stores: `notebooks`, `pages` (index `byNotebook`), `meta`. All keys are `id`.
+IndexedDB database `ink-twice`, version 4. Stores: `notebooks`, `pages` (indexes `byNotebook`, `bySize`, `byFile`, `byPicture`, `byWords`, `byInk`, `byPdfPage`), `meta`, `files` (index `bySha`), `texts`, `folders`, `readings`. All keys are `id`.
+
+Versions 2 and 3 only added stores and indexes, so no old record is rewritten. A page from before version 3 has no `objects`. `upgradePage` in `model.js` gives it an empty list when it is read, and its ink is not touched.
+
+Version 4 adds stores and indexes, and writes one field, `words`, on pages that have typed text, so that old text can be found. It touches nothing else. `upgradeBook` gives older notebooks no tags, no star and an empty outline when they are read.
 
 ## Records
 
 ```ts
 type Notebook = {
   id: string;            // "n..."
-  schema: 1;
+  schema: 1 | 2 | 3 | 4;     // the version that made it
   title: string;         // never empty; "Untitled" by default
-  binding: 'carbon' | 'rose' | 'tomato' | 'mint' | 'graphite';
+  binding: 'carbon' | 'mint' | 'tomato' | 'sun' | 'rose' | 'graphite' | 'paper';   // cover colour
+  picture?: 'page' | 'squiggle' | 'drop' | ...;   // cover picture, listed in core/model.js. Missing means 'page', the notebook's own first page
   size: 'a4' | 'letter' | 'wide' | 'square';   // default for new pages
   paper: 'ruled' | 'grid' | 'dots' | 'split' | 'blank';
   tone: 'white' | 'canary' | 'night';
   pageIds: string[];     // reading order; the only source of truth for order
   created: number; updated: number;            // ms since 1970
   lastPage: number;      // index to reopen at
+  folderId?: string;     // missing, or a folder that is gone, means the shelf
+  tags: string[];        // at most 20, 40 letters each, unique whatever their case
+  favourite: boolean;
+  deletedAt?: number;    // in the bin since then. Deleted for good 30 days later, when the app starts
+  outline: { title: string; pageId: string; level: 0 | 1 | 2 | 3 | 4 }[]; // 0 is a bookmark, 1 to 4 are headings. A blank title shows as "Page N"
 };
+
+type Folder = { id: string /* "d..." */; name: string };
 
 type Page = {
   id: string;            // "p..."
@@ -24,8 +36,38 @@ type Page = {
   w: number; h: number;  // points, 1/72 inch
   paper: Notebook['paper'];
   tone: Notebook['tone'];
-  strokes: Stroke[];     // drawing order, oldest first
+  strokes: Stroke[];     // drawing order, oldest first. null in memory only, see invariant 8
+  objects: PageObject[]; // drawing order within each kind, oldest first. null in memory only, like strokes
+  fileIds?: string[];    // the pictures in objects. This and the next two are written by save() for the indexes, never by hand
+  words?: string;        // everything typed on the page
+  inkVersion?: string;   // a code for the ids of its strokes. It changes when the ink does
+  background?: { kind: 'pdf'; fileId: string; index: number; rotate: 0 | 90 | 180 | 270 }; // the PDF page's own turn
 };
+
+type PageObject = {      // frozen, made only by makeObject() in core/objects.js
+  id: string;            // "o..."
+  layer: 0 | 1;
+  box: [x0, y0, x1, y1]; // contains everything drawn
+} & (
+  | { type: 'text'; frame: Frame; text: string; style: { size: number; color: string; bold: boolean; align: 'left' | 'centre' | 'right' } }
+  | { type: 'image'; frame: Frame; fileId: string; crop: [x0, y0, x1, y1] }   // crop is in parts of the picture, 0 to 1
+  | { type: 'tape'; frame: Frame; color: string; open: boolean }
+  | { type: 'link'; frame: Frame; color: string; to: { page: string } | { url: string } }   // a page may be in another notebook, or gone
+  | { type: 'shape'; shape: 'line' | 'arrow' | 'triangle' | 'rect' | 'ellipse'; pts: number[]; color: string; size: number });
+  // pts is flat x, y: 2 points for a line or arrow, 3 for a triangle, the 4 corners for a rectangle or ellipse
+
+type Frame = { x: number; y: number; w: number; h: number; angle: number }; // degrees clockwise about the centre
+
+type FileRecord = {
+  id: string;            // "f..."
+  kind: 'pdf' | 'image'; name: string; type: 'application/pdf' | 'image/jpeg' | 'image/png';
+  bytes: Blob;
+  sha256: string;        // '' when made over plain http, where browsers offer no hashing
+};
+
+type FileText = { id: string /* the file's id */; pages: { text: string; box: [x0, y0, x1, y1] }[][] }; // for search
+
+type Reading = { id: string /* the page's id */; engine: string; inkVersion: string; lines: { text: string; box: [x0, y0, x1, y1]; layer: 0 | 1 }[] }; // what a handwriting engine read. None exist yet
 
 type Stroke = {          // frozen
   id: string;            // "s..."
@@ -49,31 +91,36 @@ Tool choices and preferences live in `localStorage` under `inktwice.*`. They are
 1. Coordinates are page points with the origin at the top left, y down. They never depend on zoom or screen.
 2. `pts.length` is a multiple of 3 and at least 3. A single point is a dot.
 3. `box` always contains the drawn outline. Culling and erasing rely on it.
-4. A stroke never changes. Edits create new strokes with new ids and keep `t`, which Phase 5 needs for audio.
-5. `page.strokes` is replaced, never pushed to. Caches compare the array by reference.
+4. A stroke or an object never changes. Edits create new ones with new ids, and strokes keep `t`, which Phase 5 needs for audio.
+5. `page.strokes` and `page.objects` are replaced, never pushed to. Caches compare the arrays by reference.
 6. A page record with an id missing from `pageIds` is rubbish and may be deleted.
-7. Highlighter is drawn under all other ink, whatever its place in the array.
+7. Back to front: paper or PDF, pictures, highlighter, shapes, ink, text, links, tape. Within one kind, the order of the array.
+8. In the editor a page may be a stub: its size is known, and `strokes` and `objects` are null until it is loaded. `save()` refuses stubs, so one can never overwrite real ink.
+9. Many pages, in many notebooks, may share one file. `sweepFiles()` deletes files that no page refers to, and runs only when the app starts or a notebook is deleted for good, never with a notebook open. So undoing a deletion always finds its PDF or picture. A notebook in the bin keeps all its pages and files.
 
 ## Undo entries
 
 ```ts
-| { type: 'ink';   page: Page; before: Stroke[]; after: Stroke[] }
+| { type: 'ink';   page: Page; before: { strokes, objects }; after: { strokes, objects } }
 | { type: 'pages'; before: Page[];  after: Page[] }
 | { type: 'paper'; page: Page; before: { paper, tone }; after: { paper, tone } }
 ```
+
+The outline is not in undo. Its own message offers Undo. Entries for deleted pages are hidden, come back with the page, and go for good when the notebook closes.
 
 One gesture makes one entry. History lasts while the notebook is open and is not saved.
 
 ## Backup file
 
-`name.inktwice.json`:
+`name.inktwice.zip` holds `data.json` and each PDF and picture once, as `files/<id>`:
 
 ```json
-{ "format": "inktwice", "schema": 1, "saved": "2027-01-01T00:00:00.000Z",
-  "notebooks": [ { "book": { }, "pages": [ ] } ] }
+{ "format": "inktwice", "schema": 4, "saved": "2027-01-01T00:00:00.000Z",
+  "notebooks": [ { "book": { }, "pages": [ ], "folder": "Medicine" } ],
+  "files": [ { "id": "f...", "kind": "pdf", "name": "Lecture.pdf" } ] }
 ```
 
-Restore gives everything new ids, so it can never overwrite. It drops unknown tools, broken points and bad colours, and refuses files from a newer schema.
+Restore gives everything new ids, so it can never overwrite. It drops unknown tools and objects, broken points and bad colours, checks that each picture really is a JPEG or PNG, and refuses files from a newer schema. A page whose PDF is missing comes back with its ink on blank paper. A picture whose file is missing is left out. Tags, stars, outlines and links come back too, and links lead to the new copies. Folders travel by name and join a folder that has the same one. "Back up everything" leaves out the bin. Phase 1 made a bare `name.inktwice.json` with the same JSON inside. Those still open.
 
 ## Changing the model
 

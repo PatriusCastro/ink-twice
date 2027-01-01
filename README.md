@@ -10,6 +10,14 @@ You need Node 20 or newer. There is nothing to install.
 
 Open the printed address on your computer, or the Wi-Fi address on your iPad. Over Wi-Fi you can write and save, but offline mode needs https.
 
+To bring in a PDF, tap Import a PDF, or drop files on the shelf from a computer. To send one out, open More in a notebook and choose Export as PDF.
+
+To draw a clean shape, hold the pen still at the end of it. To add a picture, use the picture button in the tray, paste one, or drop it on a page.
+
+To find something, type in the search field on the shelf. It looks in names, tags, typed text and PDFs, and forgives a wrong letter. It cannot read handwriting yet. To file a notebook, drag it onto a folder, or use its More button. Deleted notebooks wait in the bin for 30 days.
+
+To mark a page, tap the ribbon in the top bar. To link something, pick it up with the lasso and tap Link.
+
 ## Put it on your iPad properly
 
 1. Upload the **`app`** folder to any static host with https, such as Cloudflare Pages, Netlify or GitHub Pages. There is no build command. The folder to publish is `app`.
@@ -24,14 +32,15 @@ If Apple Pencil taps feel dropped, try turning off Scribble in Settings, Apple P
 
 Open this folder in Claude Code and say:
 
-> Read CLAUDE.md, then build Phase 2 from docs/ROADMAP.md. Stop at the end of the phase.
+> Read CLAUDE.md, then build Phase 5 from docs/ROADMAP.md. Stop at the end of the phase.
 
 ## What is where
 
     app/            the app, served as it is
       js/core/      ink engine, geometry, camera, documents. Pure and tested.
-      js/data/      storage, backup files, sample notebooks
+      js/data/      storage, PDFs and pictures in and out, backup files, sample notebooks
       js/ui/        input, editor, library
+      vendor/       PDF.js and pdf-lib, unchanged, with their licences
     docs/           the spec, written for people and language models
     tests/          npm test
     scripts/        a small local server

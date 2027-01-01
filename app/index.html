@@ -3,39 +3,52 @@
 <head>
 <meta charset="utf-8">
 <title>Ink Twice</title>
-<meta name="claude:search" content="Ink Twice is a handwriting notebook app for iPad and Apple Pencil. Write in notebooks with a fountain pen, ballpoint or highlighter, erase, lasso, zoom and undo. Its own trick is From memory: hide your notes, write the page again on a pink second sheet, then compare the two. Yellow shelf of paper pads, dark blue writing desk. A digital notebook, notepad or study notes app.">
+<meta name="claude:search" content="Ink Twice is a handwriting notebook app for iPad and Apple Pencil. Write in notebooks with a fountain pen, ballpoint or highlighter, erase, lasso, zoom and undo. Its own trick is From memory: hide your notes, write the page again on a pink second sheet, then compare the two. Bright picture covers, drawn pens in a tray beside the page. A digital notebook, notepad or study notes app.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ink Twice">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#ffd83d" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#161d4a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#d3e7fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1d36" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400..800&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <main id="library">
   <header>
-    <h1 data-text="Ink Twice">Ink Twice</h1>
-    <p>Handwritten notebooks you can hide and write again from memory.</p>
+    <button id="up" aria-label="Back to the shelf" hidden></button>
+    <h1>Ink Twice</h1>
     <div class="go">
-      <button id="new" class="main">New notebook</button>
-      <button id="quick">Quick note</button>
+      <button id="importpdf" data-icon="pdf">Import a PDF</button>
+      <button id="quick" data-icon="quick">Quick note</button>
+      <button id="newfolder" data-icon="pouch">New folder</button>
+      <button id="emptybin" data-icon="trash" hidden>Empty bin</button>
     </div>
   </header>
-  <section id="shelf" aria-label="Notebooks"></section>
-  <p id="empty" hidden>No notebooks yet. Make one, or restore a backup.</p>
-  <footer>
-    <p id="note"></p>
-    <button id="backupall">Back up everything</button>
-    <button id="restore">Restore a backup</button>
-    <input id="file" type="file" hidden>
-  </footer>
+  <div id="tools">
+    <div id="searchbox" role="search"><i data-icon="search"></i><input id="query" type="search" aria-label="Search" placeholder="Search notebooks, typed text and PDFs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="clearquery" aria-label="Clear the search" hidden></button></div>
+    <button id="sort"></button>
+    <div id="filters" role="group" aria-label="Show only"></div>
+  </div>
+  <p id="say" role="status" hidden></p>
+  <section id="shelf" aria-label="Notebooks">
+    <button id="new" data-icon="plus">New notebook</button>
+    <div id="keep" class="go">
+      <p id="note"></p>
+      <button id="backupall" data-icon="backup">Back up everything</button>
+      <button id="restore" data-icon="restore">Restore a backup</button>
+      <button id="bin" hidden></button>
+    </div>
+  </section>
+  <section id="found" aria-label="Pages found" hidden></section>
+  <input id="file" type="file" hidden>
+  <input id="pdffile" type="file" accept="application/pdf,.pdf" multiple hidden>
+  <div id="drop" hidden><p data-icon="pdf">Drop to import as a notebook</p></div>
 </main>
 
 <main id="editor" hidden>
@@ -43,25 +56,28 @@
     <button id="back" aria-label="Back to notebooks"></button>
     <input id="title" aria-label="Notebook name" autocomplete="off" spellcheck="false">
     <div id="modes" role="group" aria-label="View">
-      <button data-mode="notes">Notes</button><button data-mode="memory">From memory</button><button data-mode="compare">Compare</button>
+      <button data-mode="notes" data-icon="notes">Notes</button><button data-mode="memory" data-icon="memory">From memory</button><button data-mode="compare" data-icon="compare">Compare</button>
     </div>
     <div class="acts">
-      <button id="undo" aria-label="Undo"></button><button id="redo" aria-label="Redo"></button>
+      <button id="markbtn" aria-label="Bookmark this page"></button><button id="undo" aria-label="Undo"></button><button id="redo" aria-label="Redo"></button>
       <button id="pagesbtn" aria-label="Pages"></button><button id="morebtn" aria-label="More"></button>
     </div>
   </header>
-  <div id="strip"><span id="hint"></span><button id="startover" hidden>Start over</button></div>
+  <div id="strip"><span id="hint"></span><button id="startover" data-icon="again" hidden>Start over</button></div>
   <div id="stage">
     <canvas id="base"></canvas>
     <canvas id="live" aria-label="Page. Write here."></canvas>
-    <div id="sel" hidden></div>
-    <div id="selmenu" hidden></div>
+    <textarea id="typing" aria-label="Text" spellcheck="false" autocapitalize="sentences" hidden></textarea>
+    <div id="ruler" hidden><i data-end="-1"></i><output id="angle"></output><i data-end="1"></i></div>
+    <div id="sel" hidden><i class="turn"></i><i class="wide"></i></div>
+    <div id="selmenu" class="bar" hidden></div>
+    <div id="cropmenu" class="bar" hidden></div>
     <nav id="dock"></nav>
     <div id="pager">
       <button id="prev" aria-label="Previous page"></button><span id="count"></span><button id="next" aria-label="Next page"></button>
       <button id="addpage" aria-label="Add a page after this one"></button><button id="zoom" aria-label="Zoom"></button>
     </div>
-    <aside id="panel" hidden><header><h2>Pages</h2><button id="closepanel" aria-label="Close pages"></button></header><div id="thumbs"></div></aside>
+    <aside id="panel" hidden><header><div class="choice" role="group" aria-label="Show"><button data-tab="pages">Pages</button><button data-tab="outline">Outline</button></div><button id="closepanel" aria-label="Close"></button></header><div id="thumbs"></div><div id="outline" hidden></div></aside>
   </div>
 </main>
 
@@ -69,12 +85,53 @@
   <form method="dialog">
     <h2>New notebook</h2>
     <label>Name<input id="name" maxlength="120" placeholder="Untitled" autocomplete="off"></label>
-    <div><span>Binding</span><div id="bindings" class="row"></div></div>
-    <div id="papers" aria-label="Paper"></div>
-    <label id="sizes">Page size<select id="size"><option value="a4">A4</option><option value="letter">Letter</option><option value="wide">A4, sideways</option><option value="square">Square</option></select></label>
-    <div class="go"><button type="button" id="cancel">Cancel</button><button id="make" class="main">Create notebook</button></div>
+    <div id="tagging"><label>Tags, with commas between<input id="tags" maxlength="400" placeholder="biology, exam" autocomplete="off" autocapitalize="off"></label><div id="knowntags" role="group" aria-label="Your tags"></div></div>
+    <div id="cover"><span id="sample"></span><div role="group" aria-label="Cover colour" id="bindings"></div><div role="group" aria-label="Cover picture" id="pictures"></div></div>
+    <div id="inside"><div id="papers" aria-label="Paper"></div>
+    <label id="sizes">Page size<select id="size"><option value="a4">A4</option><option value="letter">Letter</option><option value="wide">A4, sideways</option><option value="square">Square</option></select></label></div>
+    <div class="go"><button type="button" id="cancel" data-icon="close">Cancel</button><button id="make" class="main">Create notebook</button></div>
   </form>
 </dialog>
+
+<dialog id="exporter">
+  <form method="dialog">
+    <h2>Export as PDF</h2>
+    <fieldset class="choice" id="range"><legend>Pages</legend></fieldset>
+    <div id="span" class="pair" hidden><label>From page<input id="from" type="number" inputmode="numeric" min="1" required></label><label>To page<input id="to" type="number" inputmode="numeric" min="1" required></label></div>
+    <fieldset class="choice" id="pass"><legend>What to show</legend></fieldset>
+    <p id="passnote"></p>
+    <div class="go"><button type="button" id="exportcancel" data-icon="close">Cancel</button><button class="main" data-icon="pdfout">Export PDF</button></div>
+  </form>
+</dialog>
+
+<dialog id="ask" aria-labelledby="asktitle">
+  <form method="dialog">
+    <h2 id="asktitle"></h2>
+    <p id="asknote"></p>
+    <label id="asklabel">Name<input id="answer" maxlength="120" autocomplete="off"></label>
+    <div class="go"><button type="button" id="askno" data-icon="close">Cancel</button><button class="main" id="askyes"></button></div>
+  </form>
+</dialog>
+
+<dialog id="linker" aria-labelledby="linktitle">
+  <form method="dialog">
+    <h2 id="linktitle"></h2>
+    <fieldset class="choice" id="linkkind"><legend>Leads to</legend></fieldset>
+    <div id="linkpage"><label>Page number<input id="linkno" type="number" inputmode="numeric" min="1" required></label><canvas id="linkview" aria-hidden="true"></canvas></div>
+    <label id="linkweb">Web address<input id="linkurl" type="text" inputmode="url" maxlength="2000" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+    <div class="go"><button type="button" id="linkcancel" data-icon="close">Cancel</button><button class="main" id="linkyes"></button></div>
+  </form>
+</dialog>
+
+<dialog id="busy" aria-labelledby="busytitle">
+  <form method="dialog">
+    <h2 id="busytitle"></h2>
+    <div><progress id="busybar" aria-labelledby="busytitle"></progress><p id="busynote" role="status"></p></div>
+    <div class="go"><button type="button" id="busycancel"></button><button type="button" id="busygo" class="main" hidden></button></div>
+  </form>
+</dialog>
+<input id="insertfile" type="file" accept="application/pdf,.pdf" hidden>
+<input id="picturefile" type="file" accept="image/*" hidden>
 <div id="menu" hidden></div>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="js/main.js"></script>

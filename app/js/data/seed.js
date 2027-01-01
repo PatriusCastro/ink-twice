@@ -81,7 +81,7 @@ class Hand {
 const BLUE = '#1d2b6b', ROSE = '#d4145a', GREEN = '#0f7a5a', YELLOW = '#ffd400', SKY = '#2f86d6';
 
 function startHere() {
-  const { book, pages } = newNotebook({ title: 'Start here (sample)', binding: 'rose', paper: 'ruled' });
+  const { book, pages } = newNotebook({ title: 'Start here (sample)', binding: 'paper', picture: 'squiggle', paper: 'ruled' });
   const one = new Hand(11), two = new Hand(29);
   one.line([82, 73, 180, 70, 300, 74, 392, 70], { tool: 'marker', color: YELLOW, size: 24 });
   one.write('write it twice', 84, 82, 24, { size: 3.1 });
@@ -110,7 +110,7 @@ function startHere() {
 }
 
 function waterCycle() {
-  const { book, pages } = newNotebook({ title: 'Water cycle (sample)', binding: 'carbon', paper: 'grid' });
+  const { book, pages } = newNotebook({ title: 'Water cycle (sample)', binding: 'carbon', picture: 'drop', paper: 'grid' });
   const draw = (h, skip = []) => {
     const has = (k) => !skip.includes(k);
     h.write('the water cycle', 150, 82, 19, { size: 2.8 });

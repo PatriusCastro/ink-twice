@@ -19,6 +19,12 @@ export async function saveFile(name, data, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
+/** Opens a web page outside the app. url must have passed webAddress() in core/model.js. */
+export const openWeb = (url) => window.open(url, '_blank', 'noopener,noreferrer');
+
+/** Sharing a file needs a recent tap. Plain downloads do not. */
+export const canShareNow = () => !!host || !matchMedia('(pointer: coarse)').matches || (navigator.userActivation?.isActive ?? true);
+
 export function registerWorker() {
   if (framed || !('serviceWorker' in navigator) || !window.isSecureContext) return;
   navigator.serviceWorker.register('sw.js').catch(() => {});

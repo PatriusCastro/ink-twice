@@ -1,6 +1,6 @@
 # Ink Twice: instructions for coding agents
 
-Ink Twice is an original handwriting notebook app for iPad. Phase 1 is built and working. You are here to build the next phase.
+Ink Twice is an original handwriting notebook app for iPad. Phases 1 to 4 are built and working. You are here to build the next phase.
 
 ## Read in this order
 

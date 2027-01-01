@@ -30,6 +30,9 @@ export class Input {
     for (const t of ['touchstart', 'touchmove', 'touchend', 'gesturestart']) el.addEventListener(t, (e) => e.preventDefault(), opt);
   }
 
+  /** Is this touch the resting hand? */
+  palm(e) { return this.penAt === Infinity || e.timeStamp - this.penAt < PALM_MS; }
+
   resize() { this.rect = this.el.getBoundingClientRect(); }
   at(e) { return { x: e.clientX - this.rect.left, y: e.clientY - this.rect.top, p: e.pressure, t: e.timeStamp }; }
 
@@ -47,7 +50,7 @@ export class Input {
       this.on.penSeen();
       this.begin(e, pt, e.buttons & 32 ? 'eraser' : null);
     } else if (e.pointerType === 'touch') {
-      if (this.penAt === Infinity || e.timeStamp - this.penAt < PALM_MS) { this.ignored.add(e.pointerId); return; }
+      if (this.palm(e)) { this.ignored.add(e.pointerId); return; }
       this.fingers.set(e.pointerId, pt);
       this.gesture ??= { t: e.timeStamp, most: 0, moved: 0, vx: 0, vy: 0 };
       this.gesture.most = Math.max(this.gesture.most, this.fingers.size);
@@ -118,8 +121,9 @@ export class Input {
     if (this.fingers.delete(e.pointerId) && !this.fingers.size) {
       const g = this.gesture;
       this.gesture = null;
-      if (!cancelled && g.most > 1 && e.timeStamp - g.t < TAP_MS && g.moved < TAP_PX) this.on.tap(g.most);
-      else if (!mine) this.on.settle(...(e.timeStamp - (g.last ?? 0) < 60 && g.most === 1 ? [g.vx, g.vy] : [0, 0]));
+      const tap = !cancelled && e.timeStamp - g.t < TAP_MS && g.moved < TAP_PX;
+      if (tap && !mine) this.on.tap(g.most, this.at(e));
+      if (!mine && !(tap && g.most > 1)) this.on.settle(...(e.timeStamp - (g.last ?? 0) < 60 && g.most === 1 ? [g.vx, g.vy] : [0, 0]));
     }
   }
 

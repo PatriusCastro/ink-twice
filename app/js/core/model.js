@@ -2,24 +2,74 @@
 // a future sync server all see the same shape. See docs/DATA-MODEL.md.
 import { newId } from './ink.js';
 
-export const SCHEMA = 1;
+export const SCHEMA = 4; // 2 added page.background, 3 added page.objects, 4 added folders, tags, favourites, the bin and the outline
+export const BIN_DAYS = 30; // how long a deleted notebook can still come back
 export const SIZES = { a4: [595, 842], letter: [612, 792], wide: [842, 595], square: [700, 700] };
 export const PAPERS = ['ruled', 'grid', 'dots', 'split', 'blank'];
 export const TONES = ['white', 'canary', 'night'];
-export const BINDINGS = ['carbon', 'rose', 'tomato', 'mint', 'graphite'];
+export const BINDINGS = ['carbon', 'mint', 'tomato', 'sun', 'rose', 'graphite', 'paper']; // cover colours
+export const PICTURES = ['page', 'squiggle', 'drop', 'cell', 'hand', 'flask', 'sums', 'speech', 'globe', 'column', 'music', 'planet']; // cover pictures. 'page' is the notebook's own first page
 
-export function newNotebook({ title = 'Untitled', binding = 'carbon', size = 'a4', paper = 'ruled', tone = 'white' } = {}) {
+export function newNotebook({ title = 'Untitled', binding = 'carbon', picture = 'page', size = 'a4', paper = 'ruled', tone = 'white', folderId, tags = [] } = {}) {
   const now = Date.now();
-  const book = { id: newId('n'), schema: SCHEMA, title, binding, size, paper, tone, pageIds: [], created: now, updated: now, lastPage: 0 };
+  const book = { id: newId('n'), schema: SCHEMA, title, binding, picture, size, paper, tone, pageIds: [], created: now, updated: now, lastPage: 0, folderId, tags, favourite: false, outline: [] };
   const page = newPage(book);
   book.pageIds.push(page.id);
   return { book, pages: [page] };
 }
 
 export function newPage(book, like = {}) {
-  const [w, h] = SIZES[book.size];
-  return { id: newId('p'), notebookId: book.id, w, h, paper: like.paper ?? book.paper, tone: like.tone ?? book.tone, strokes: [] };
+  const [w, h] = like.background ? [like.w, like.h] : SIZES[book.size]; // a blank sheet between slides should be a slide
+  return { id: newId('p'), notebookId: book.id, w, h, paper: like.paper ?? book.paper, tone: like.tone ?? book.tone, strokes: [], objects: [] };
 }
+
+/** A page that shows one page of a PDF. size is what data/pdf.js reports for it. */
+export function pdfPage(notebookId, fileId, index, { w, h, rotate }) {
+  return { id: newId('p'), notebookId, w, h, paper: 'blank', tone: 'white', strokes: [], objects: [], background: { kind: 'pdf', fileId, index, rotate } };
+}
+
+/** A page from any older version, as this one expects it. Its ink is not touched. */
+export const upgradePage = (p) => (p.objects ? p : { ...p, objects: [] });
+
+/** A notebook from any older version, as this one expects it. */
+export const upgradeBook = (b) => (b.outline ? b : { ...b, tags: [], favourite: false, outline: [] });
+
+/** What someone typed as tags, one by one: no # signs, no doubles, whatever their case. */
+export function cleanTags(list) {
+  const out = new Map();
+  for (const t of Array.isArray(list) ? list : []) {
+    const tag = typeof t === 'string' ? t.replace(/^[#\s]+/, '').replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+    if (tag && !out.has(tag.toLowerCase())) out.set(tag.toLowerCase(), tag);
+  }
+  return [...out.values()].slice(0, 20);
+}
+
+/** The outline in page order, as [{ entry, i }]. Entries of pages that are gone are left out, not removed: undo may bring the page back. */
+export function listOutline(outline, pages) {
+  const at = new Map(pages.map((p, i) => [p.id, i]));
+  return outline.filter((e) => at.has(e.pageId)).map((entry) => ({ entry, i: at.get(entry.pageId) })).sort((a, b) => a.i - b.i);
+}
+
+export const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+/** A short code for a page's ink. It changes whenever a stroke does, so nothing is read twice. */
+export function inkVersion(strokes) {
+  let h = 0x811c9dc5;
+  for (const { id } of strokes) for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
+  return `${strokes.length}.${(h >>> 0).toString(36)}`;
+}
+
+/** A web address fit to open, or null. Anything that is not plain http or https is refused. */
+export function webAddress(text) {
+  const t = String(text ?? '').trim();
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^[\w.-]+:\d/.test(t) ? t : 'https://' + t);
+    return /^https?:$/.test(url.protocol) && /\.|^localhost$|^\[/.test(url.hostname) && !url.username && url.href.length <= 2000 ? url.href : null;
+  } catch { return null; }
+}
+
+/** What undo remembers of a page: its ink and its objects, always together. */
+export const contents = ({ strokes, objects }) => ({ strokes, objects });
 
 /** Undo by snapshots. Strokes are shared and immutable, so a snapshot is only an array of references. */
 export class History {
@@ -47,8 +97,9 @@ export class History {
   }
 }
 
-/** What a stroke entry changed, by id. This is the unit a sync server will receive in Phase 6. */
+/** What an ink entry changed, by id. This is the unit a sync server will receive in Phase 6. */
 export function diff(entry) {
-  const was = new Set(entry.before.map((s) => s.id)), is = new Set(entry.after.map((s) => s.id));
-  return { added: entry.after.filter((s) => !was.has(s.id)), removed: entry.before.filter((s) => !is.has(s.id)).map((s) => s.id) };
+  const all = ({ strokes, objects }) => [...strokes, ...objects], before = all(entry.before), after = all(entry.after);
+  const was = new Set(before.map((s) => s.id)), is = new Set(after.map((s) => s.id));
+  return { added: after.filter((s) => !was.has(s.id)), removed: before.filter((s) => !is.has(s.id)).map((s) => s.id) };
 }

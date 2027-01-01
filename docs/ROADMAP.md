@@ -6,9 +6,9 @@ Nine phases. Each one ends with something usable and can be given to a coding ag
 |---|---|---|
 | 1. Ink | Write, erase, move, recall, save. **Built** | |
 | Gate | Hand test on a real iPad. Stay on the web, or do Phase 9 next | 1 |
-| 2. PDFs | Import, annotate, export | 1 |
-| 3. Objects | Text, pictures, shapes, tape | 1 |
-| 4. Find | Folders, tags, outline, search | 2, 3 |
+| 2. PDFs | Import, annotate, export. **Built** | 1 |
+| 3. Objects | Text, pictures, shapes, tape. **Built** | 1 |
+| 4. Find | Folders, tags, outline, search. **Built**, without handwriting | 2, 3 |
 | 5. Sound | Recording tied to ink | 1 |
 | 6. Sync | Accounts, devices, share links | 2, 3, 4 |
 | 7. Together | Live editing, whiteboards, typed documents | 6 |
@@ -23,11 +23,13 @@ Phases 3 and 5 can swap. Do not start 6 before the data model has settled, since
 
 **What exists.** Library with covers drawn from the first page, new, quick note, duplicate, delete with undo, backup and restore. Fountain pen, ballpoint, highlighter, two erasers, lasso with move, scale, recolour, copy and paste. Undo and redo, zoom, glide, palm rejection. Five papers, three tones, four sizes. Pages panel with reorder. Notes, From memory and Compare. Autosave, offline, Home Screen install. Save a page as a picture.
 
-**Known limits.** Not yet tested on a physical iPad. All pages load at once. Selections stay on their page. No rotation of selections. Undo history ends when the notebook closes.
+**Known limits.** Not yet tested on a physical iPad. Selections stay on their page. Undo history ends when the notebook closes.
 
 ---
 
-## Phase 2. PDFs
+## Phase 2. PDFs (built)
+
+**Known limits.** Not yet tested on a physical iPad. PDFs protected against editing export as pictures under the ink. Some Chinese, Japanese and Korean PDFs need the network the first time. Safari's private browsing cannot keep PDFs. Links inside a PDF are not used yet. The plan below is as written before building. Where the result differs, see D8 to D12 in `ARCHITECTURE.md`.
 
 **Goal.** Open a PDF, write on it, and get back a PDF that any reader shows correctly.
 
@@ -74,10 +76,10 @@ exportPdf(book, pages, { range, pass: 'notes' | 'memory' | 'both' }): Promise<Bl
 **Accept when**
 
 - [ ] A 300-page PDF shows its first page within 2 s on a recent iPad and scrolls without blank pages lasting over 1 s.
-- [ ] An exported page opens in Files, Preview and Chrome with ink in the right place, including rotated pages.
+- [ ] (Chrome and WebKit done) An exported page opens in Files, Preview and Chrome with ink in the right place, including rotated pages.
 - [ ] Exported ink is still sharp at 800% zoom.
 - [ ] Memory stays steady while scrolling 300 pages down and up.
-- [ ] A version 1 database and a version 1 backup both open with nothing lost.
+- [x] A version 1 database and a version 1 backup both open with nothing lost.
 
 **Not in this phase.** Filling in PDF forms, signatures, editing PDF text, reading text from scans.
 
@@ -87,7 +89,9 @@ exportPdf(book, pages, { range, pass: 'notes' | 'memory' | 'both' }): Promise<Bl
 
 ---
 
-## Phase 3. Objects
+## Phase 3. Objects (built)
+
+**Known limits.** Not yet tested on a physical iPad. Shapes have no fill. The highlighter does not snap to shapes. Tape in an exported PDF covers what is under it but does not remove it, so do not use it to hide secrets. The plan below is as written before building. Where the result differs, see D13 to D17 in `ARCHITECTURE.md`.
 
 **Goal.** Put things other than ink on a page, and treat them like ink.
 
@@ -128,10 +132,10 @@ recognise(pts: number[]): { shape, pts, confidence: number } | null   // null wh
 
 **Accept when**
 
-- [ ] 20 hand-drawn samples of each shape snap correctly at least 18 times, and 50 samples of ordinary words never snap.
-- [ ] A lasso around a picture, a text box and ink moves, scales, rotates, copies and undoes as one.
-- [ ] Everything appears in PDF export and in covers.
-- [ ] Objects respect Notes, From memory and Compare.
+- [x] (On public samples, not yet your own Pencil) 20 hand-drawn samples of each shape snap correctly at least 18 times, and 50 samples of ordinary words never snap.
+- [x] A lasso around a picture, a text box and ink moves, scales, rotates, copies and undoes as one.
+- [x] Everything appears in PDF export and in covers.
+- [x] Objects respect Notes, From memory and Compare.
 
 **Not in this phase.** Sticker shops, connectors that follow shapes, tables.
 
@@ -141,7 +145,9 @@ recognise(pts: number[]): { shape, pts, confidence: number } | null   // null wh
 
 ---
 
-## Phase 4. Find
+## Phase 4. Find (built)
+
+**Known limits.** Not yet tested on a physical iPad. Handwriting and scanned PDFs cannot be searched until an engine is chosen, see D21. PDFs imported before this phase have no outline unless imported again. A link stays where it is if you move only what it links, so lasso both. A word split by a hyphen at the end of a PDF line is not joined. The first search of a visit waits while the index is made. The plan below is as written before building. Where the result differs, see D18 to D23 in `ARCHITECTURE.md`.
 
 **Goal.** Get back to any page in under ten seconds.
 
@@ -184,10 +190,10 @@ interface Recogniser { id: string; private: boolean; read(page: Page): Promise<{
 
 **Accept when**
 
-- [ ] With 200 notebooks, typing shows results within 200 ms.
-- [ ] Tapping a result opens the page with the match in view.
-- [ ] With recognition off, nothing is sent anywhere.
-- [ ] Deleting, restoring and emptying the bin never leaves stray pages or files.
+- [ ] (Chrome and WebKit on a PC done, under 50 ms once the index is ready) With 200 notebooks, typing shows results within 200 ms.
+- [x] Tapping a result opens the page with the match in view.
+- [x] With recognition off, nothing is sent anywhere.
+- [x] Deleting, restoring and emptying the bin never leaves stray pages or files.
 
 **Not in this phase.** Turning handwriting into typed text in place, smart folders.
 

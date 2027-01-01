@@ -2,7 +2,7 @@
 // Nothing here touches the DOM. Paths are written to any object with the
 // Path2D methods (moveTo, lineTo, closePath, arc), so tests and a future PDF
 // writer can pass their own recorder.
-import { boundsOf, clamp } from './geometry.js';
+import { boundsOf, clamp, mover } from './geometry.js';
 
 /** How each ink tool turns pressure into a radius. size is the nominal width in points. */
 export const INKS = {
@@ -164,13 +164,14 @@ export function makeStroke(style, pts, t = Date.now(), d = 0) {
   return Object.freeze({ id: newId(), tool, color, size, layer, t, d, pts, box: boundsOf(pts, INKS[tool].radius(size, 1)) });
 }
 
-/** Scales about (ox,oy) then shifts by (dx,dy). Width scales too. */
-export function transformStroke(s, { dx = 0, dy = 0, k = 1, ox = 0, oy = 0 }) {
-  const pts = new Array(s.pts.length);
+/** Scales and turns about (ox,oy), then shifts. Width scales too. See mover in geometry.js. */
+export function transformStroke(s, t) {
+  const pts = new Array(s.pts.length), to = mover(t);
   for (let i = 0; i < pts.length; i += 3) {
-    pts[i] = round(ox + (s.pts[i] - ox) * k + dx);
-    pts[i + 1] = round(oy + (s.pts[i + 1] - oy) * k + dy);
+    const [x, y] = to(s.pts[i], s.pts[i + 1]);
+    pts[i] = round(x);
+    pts[i + 1] = round(y);
     pts[i + 2] = s.pts[i + 2];
   }
-  return makeStroke({ ...s, size: round(s.size * k) }, pts, s.t, s.d);
+  return makeStroke({ ...s, size: round(s.size * (t.k ?? 1)) }, pts, s.t, s.d);
 }

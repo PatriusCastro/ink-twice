@@ -89,7 +89,7 @@ test('undo, redo, and a new edit clears redo', () => {
   h.undo(set); assert.deepEqual(page.strokes, [a]);
   h.redo(set); assert.deepEqual(page.strokes, [a, b]);
   h.undo(set); put([]); assert.equal(h.redo(set), null);
-  assert.deepEqual(diff({ before: [a], after: [b] }), { added: [b], removed: [a.id] });
+  assert.deepEqual(diff({ before: { strokes: [a], objects: [] }, after: { strokes: [b], objects: [] } }), { added: [b], removed: [a.id] });
 });
 
 test('zoom holds the point under the fingers', () => {

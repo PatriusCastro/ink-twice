@@ -1,4 +1,4 @@
 { "name": "Ink Twice", "short_name": "Ink Twice", "description": "Handwritten notebooks you can hide and write again from memory.",
   "id": "./", "start_url": "./index.html", "scope": "./", "display": "standalone", "orientation": "any",
-  "background_color": "#ffd83d", "theme_color": "#ffd83d",
+  "background_color": "#d3e7fb", "theme_color": "#d3e7fb",
   "icons": [ { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" } ] }

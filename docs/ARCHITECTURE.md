@@ -7,20 +7,38 @@
       js/ui/                may import core and data
         input.js            pointer events in, intentions out
         editor.js           the open notebook: tools, camera, undo, autosave, chrome
-        library.js          the shelf, new notebook, backup and restore
+        library.js          the shelf, folders, tags, the bin, import, backup and restore
+        find.js             search results, and the marks on what was found
+        backdrop.js         PDF pages as bitmaps, within a byte budget
+        pictures.js         takes pictures in, and keeps them as bitmaps within a byte budget
+        ruler.js            the ruler on screen, and the edge ink follows
+        files.js            the progress dialog, and handing over finished files
+        art.js              cover pictures and the pens in the tray, as SVG
         kit.js, icons.js    small shared pieces
         platform.js         the only file that knows where the app runs
       js/data/              may import core
         store.js            IndexedDB, with a memory fallback
-        backup.js           the .inktwice.json format and its validation
+        backup.js           the .inktwice.zip format and its validation
+        zip.js              a small zip writer and reader
+        files.js            file records for PDFs and pictures, PDF to pages, text for search
+        pdf.js              reads PDFs, through PDF.js
+        export.js           writes PDFs, through pdf-lib
+        search.js           gathers every readable word into the search index
+        recognise.js        where a handwriting engine will plug in. None does yet
         seed.js             sample notebooks drawn as real strokes
       js/core/              imports only core
         ink.js              samples to strokes, strokes to outlines
         render.js           pages to a 2D context
         select.js           eraser and lasso tests
+        objects.js          text boxes, pictures, shapes, tape and links: making, moving, hit tests
+        shapes.js           turns a rough stroke into a clean shape, or declines
+        text.js             where lines break
+        search.js           loose matching, ranking, and finding the words on a page
         camera.js           page layout, pan, zoom
         model.js            records, undo history, diff
         geometry.js         maths
+        pdf-path.js         a stand-in for a 2D context that writes PDF operators
+      vendor/               PDF.js 6.5.438 (legacy build) and pdf-lib 1.17.1, unchanged
       sw.js                 offline cache
 
 ## The path of a stroke
@@ -52,6 +70,38 @@ Add to this list; do not rewrite history.
 
 **D7. All pages of a notebook load when it opens.** Fine for hand-written notebooks. Phase 2 must load lazily, because a PDF can have 500 pages.
 
+**D8. Pages load lazily. Replaces D7.** A notebook opens as sizes only, read from the `bySize` index without touching ink. Ink loads for visible pages and one each side, and is let go three pages away, unless it is unsaved, selected or held by undo.
+
+**D9. PDF.js, vendored.** It is the one PDF renderer that runs in every browser. The legacy build, because older iPads lack what the modern one needs. It loads only when a PDF is opened, and draws in its own worker, so it does not compete with the pen. It adds about 3.5 MB to the offline cache.
+
+**D10. pdf-lib, vendored, for export.** Writing into someone else's PDF means reading its structure and copying fonts and pictures. That is a library's job. It has had no release since 2021, so if it cannot open a file, as with one protected against editing, the PDF page goes in as a 200 dpi picture and the ink stays vector.
+
+**D11. The PDF is hidden in From memory.** Its text is what you are trying to recall. Exports of that pass leave it out too.
+
+**D12. Exported ink is lines, not discs.** The plan was four curves per disc. A full page came to 4 MB. Lines through the same points come to under 0.4 MB and match the screen at 400%. See `INK-ENGINE.md`.
+
+**D13. Objects have no `z`.** The plan gave each object a number for its depth. The kind decides the layer and the array decides the rest, as with strokes. One rule, and nothing to keep in step.
+
+**D14. Shapes are stored as corners, not a frame.** A line has no useful height, and a turned rectangle is just four points. Moving, scaling and turning a shape is the same sum as for ink.
+
+**D15. Text is Arial or Helvetica, with no font file.** The two have the same widths, and Helvetica is built into every PDF reader. So lines break alike on screen and on paper, text in an exported PDF can be searched, and nothing is added to the app. Letters Helvetica lacks, such as Greek, Chinese or emoji, go into the PDF as a picture of that text box.
+
+**D16. Opening tape is an edit.** A peek is saved and can be undone. It costs one undo step, and the tape is as you left it when you come back.
+
+**D17. Pictures are made smaller on the way in.** They are redrawn at no more than 2,048 px, as JPEG, or PNG if see-through. That also removes the place and camera details a photo carries.
+
+**D18. D2 still holds after folders and search.** Checked at Phase 4, as D2 asked. The library is one file that redraws the shelf from what is stored, and nothing on it has state that must survive a redraw. A framework would add a build step and a second way to do things, and would solve nothing we have. Look again at Phase 7, when other people's changes arrive while you look.
+
+**D19. Bookmarks and the outline are one list on the notebook.** The plan put a bookmark on the page. A list on the notebook opens without loading pages, holds PDF headings too, and survives reordering because it names pages by id. Level 0 is a bookmark. Levels 1 to 4 are headings.
+
+**D20. The search index is made in memory, not stored.** The plan had a table of index entries. What is stored instead is each page's typed words, beside the page. The index is built from those, the PDF texts and the titles, so it can never disagree with the notes and needs no repair. 200 notebooks with 4,720 pages take about 0.6 s in Chrome on a PC, and each search about 10 ms. Walking an IndexedDB index is slow in WebKit, so that happens once a visit, when the app is idle, and `save()` keeps the answer current.
+
+**D21. No handwriting engine is connected.** `recognise.js` has the interface, a `none` engine, and the rule that an engine which is not private never runs without consent. Before one is chosen, test each candidate on ten real pages and write the results here. The choice is the owner's.
+
+**D22. A link is an object.** It is a frame with an arrow, lying over what it links. So it moves, copies, undoes and exports like everything else. Only the arrow opens it, so writing over linked ink is safe. It opens web addresses only if they are http or https, checked when typed and again when restored from a backup.
+
+**D23. Folders have no order of their own.** They sort by name. The plan's `order` field would need a way to drag folders about, which nobody has asked for.
+
 ## Budgets
 
 | What | Target |
@@ -60,7 +110,11 @@ Add to this list; do not rewrite history.
 | Frame while writing | under 8 ms, whatever is already on the page |
 | Full redraw, 1,500 strokes | under 16 ms on a recent iPad. Above 13 ms, panning switches to page bitmaps |
 | Cold start to first tap | under 1 s from the Home Screen |
-| App size | under 300 KB before PDF support |
+| App size | under 300 KB, not counting `vendor/` |
+| PDF bitmaps | 96 MB in all, 20 MB for one whole page |
+| Picture bitmaps | 64 MB in all |
+| Search results after a key | under 200 ms with 200 notebooks |
+| Covers on the shelf | only those near the screen. 13 MB for 200 notebooks |
 
 These are targets, not measurements. Only a real iPad can confirm them.
 

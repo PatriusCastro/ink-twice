@@ -1,9 +1,14 @@
 // Offline shell. Bump VERSION on every release, or iPads keep the old files.
-const VERSION = 'ink-twice-1';
+const VERSION = 'ink-twice-5';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png', 'js/main.js',
-  ...['geometry', 'ink', 'select', 'model', 'camera', 'render'].map((f) => `js/core/${f}.js`),
-  ...['store', 'backup', 'seed'].map((f) => `js/data/${f}.js`),
-  ...['editor', 'input', 'library', 'kit', 'icons', 'platform'].map((f) => `js/ui/${f}.js`)];
+  ...['geometry', 'ink', 'objects', 'text', 'shapes', 'search', 'select', 'model', 'camera', 'render', 'pdf-path'].map((f) => `js/core/${f}.js`),
+  ...['store', 'backup', 'seed', 'zip', 'files', 'pdf', 'export', 'search', 'recognise'].map((f) => `js/data/${f}.js`),
+  ...['editor', 'input', 'library', 'kit', 'icons', 'art', 'platform', 'files', 'backdrop', 'pictures', 'ruler', 'find'].map((f) => `js/ui/${f}.js`),
+  'vendor/pdf-lib/pdf-lib.esm.min.js', ...['pdf.min.mjs', 'pdf.worker.min.mjs', 'pdf.renderer.min.mjs', 'wasm/jbig2.wasm', 'wasm/openjpeg.wasm', 'wasm/qcms_bg.wasm', 'iccs/CGATS001Compat-v2-micro.icc',
+    ...['Dingbats', 'Fixed', 'FixedBold', 'FixedBoldItalic', 'FixedItalic', 'Serif', 'SerifBold', 'SerifBoldItalic', 'SerifItalic', 'Symbol'].map((f) => `standard_fonts/Foxit${f}.pfb`),
+    ...['Bold', 'BoldItalic', 'Italic', 'Regular'].map((f) => `standard_fonts/LiberationSans-${f}.ttf`)].map((f) => 'vendor/pdfjs/' + f)];
+// shortcut: the 168 character maps in vendor/pdfjs/cmaps are cached when first used, so some Chinese, Japanese and
+// Korean PDFs need the network once. Add them here if that bites.
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
