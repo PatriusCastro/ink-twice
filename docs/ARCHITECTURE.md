@@ -162,6 +162,8 @@ Add to this list; do not rewrite history.
 
 **D42. The first recording of a visit starts late, and the clock knows.** Adds to D26. In Chrome the first `start()` after the app opens takes 0.8 to 0.9 seconds to begin, and later ones about 20 ms. Nothing said in that gap is recorded. Ink used to be that far off, because a missing start looked like a missing end. Now the clock moves to the start event, but only as far as the page was free to hear it, see `Wait` in `core/sound.js`. Measured after: within 0.1 seconds, on a busy page too. Safari may send its event at another moment, so check 45 in `IPAD-TEST.md` matters.
 
+**D43. D42 was wrong about the cause.** The late start came from the simulated microphone in the tests, which is made with Web Audio and takes up to a second to wake. With Chrome's own test microphone every recording begins at once, also the first one and after a rest, and about 50 ms is missing in all. So no words are lost at the start, and nothing needs warming up. The clock still follows the start event, as a guard for a microphone that delivers late, such as a Bluetooth one may. That case is not tested. When testing with a Web Audio microphone, let it run for two seconds first.
+
 ## Budgets
 
 | What | Target |

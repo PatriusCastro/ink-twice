@@ -142,7 +142,7 @@ export class Sound {
     const wait = new Wait(Date.now());
     t.waiting = setInterval(() => wait.tick(Date.now()), 4);
     recorder.onstart = () => { clearInterval(t.waiting); clock.began(wait.free - EVENT_LAG); };
-    clock.start(Date.now()); // sound begins at the call, except that the first recording of a visit may take a second to get going
+    clock.start(Date.now()); // sound begins at the call, unless the microphone is slow to deliver. See D43
     recorder.start(PIECE);
     t.timer = setInterval(() => this.tick(), 500);
     this.show();
