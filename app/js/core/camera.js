@@ -6,6 +6,22 @@ import { clamp } from './geometry.js';
 export const GAP = 26;
 export const MIN_ZOOM = 0.3, MAX_ZOOM = 8;
 
+/**
+ * Learns how much ink this device can redraw on every frame while paper moves. Timing the drawing calls is not
+ * enough: most of the work happens later, on the graphics side, and shows only as late frames.
+ */
+export class Pace {
+  constructor() { this.most = Infinity; this.late = 0; this.last = 0; }
+  /** A frame that redrew this many strokes begins at now, in ms. Three late ones in a row are a sign, one is an accident. */
+  frame(now, strokes) {
+    const gap = now - this.last;
+    this.last = now;
+    this.late = gap > 24 && gap < 1000 ? this.late + 1 : 0; // longer than that, the finger was resting
+    if (this.late >= 3 && strokes >= 50) this.most = Math.min(this.most, strokes);
+  }
+  tooMuch(strokes) { return strokes >= this.most; }
+}
+
 export class Camera {
   constructor() {
     this.x = 0; this.y = 0; this.z = 1;

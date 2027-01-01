@@ -29,7 +29,7 @@ A whole stroke is one path and one fill. That is also why the highlighter does n
 | ball | s × 0.42 | 1 |
 | marker | s × 0.5 | 0.34, under other ink |
 
-Radii live in `INKS`. A new pen is one new row there, plus an entry in the editor's tool list. Paths are written to any object with `moveTo`, `lineTo`, `arc` and `closePath`, so the PDF writer in `core/pdf-path.js` reuses them.
+Radii live in `INKS`. A new pen is one new row there, plus an entry in the editor's tool list. Paths are written to any object with `moveTo`, `lineTo` and `arc`, so the PDF writer in `core/pdf-path.js` reuses them.
 
 In a PDF, ink is round-ended lines through the same discs, which fills the same shape in about a tenth of the bytes. A pressure pen becomes a run of lines of slightly different widths. Where such ink is see-through, as in Compare, overlaps would show, so it is written as one filled outline.
 
@@ -54,6 +54,7 @@ In a PDF, ink is round-ended lines through the same discs, which fills the same 
 | Tap on a link's arrow, with the pen or a finger | Opens it. Not with the lasso or the erasers, and not within 1.5 s of other ink, when it is the dot of an i |
 | Tap on ink while the player is open | Plays from two seconds before it was written. Same limits as a link's arrow. Ink with no sound takes the tap as usual |
 | One-finger tap while fingers move the page | Peeks under tape. With the text tool, places or ends text |
+| Drag on text with the text tool | Moves it. A tap edits it. Locked text stays, and a tap offers to unlock it |
 | Any pointer in Compare | Moves the page |
 
 The stage calls `preventDefault` on touch events. Without that, iPadOS can hold back quick pen taps for Scribble and the text loupe.
@@ -63,6 +64,7 @@ The stage calls `preventDefault` on touch events. Without that, iPadOS can hold 
 - The eraser is a capsule swept between two samples, so a fast flick cannot jump over a line.
 - Whole-stroke mode removes what it touches. Precise mode resamples the stroke every 1 pt, drops samples under the eraser and returns the remaining runs as new strokes.
 - On a shape, the precise eraser turns what is left into ballpoint ink. Pictures, text, links and tape are not erased. Pick them up and delete them.
+- The lasso passes over locked text. Only a tap picks it up.
 - The lasso takes a stroke when at least half its samples are inside the loop, and an object by the same idea.
 - A tap is short and never strays 6 px from its start. Comparing only the two ends is wrong: a quick loop ends where it began.
 - Both act only on the layer being shown.

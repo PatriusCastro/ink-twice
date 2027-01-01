@@ -31,6 +31,8 @@ const I = {
   cloud: 'M7 18.500a4 4 0 01-.6-7.950 5.800 5.800 0 0111.200 1A3.600 3.600 0 0117 18.500z', cloudok: 'M7 18.500a4 4 0 01-.6-7.950 5.800 5.800 0 0111.200 1A3.600 3.600 0 0117 18.500zM9.300 14l2 2 3.600-3.800',
   cloudoff: 'M9.500 6.500a5.800 5.800 0 018.100 5.050A3.600 3.600 0 0119.800 17M16 18.500H7a4 4 0 01-.6-7.950A5.800 5.800 0 017 9M4 4l16 16', alert: 'M12 4l9 15.500H3zM12 10v4.500M12 17h.01',
   mail: 'M4 6h16v12H4zM4 7l8 6 8-6', key: 'M4.500 15.500a4 4 0 108 0 4 4 0 10-8 0M11.300 12.700L19 5M15.500 8.500l3 3M18 6l2 2', tablet: 'M6 3h12v18H6zM11 18h2', out: 'M13 4H5v16h8M10 12h10M16.500 8.500L20 12l-3.500 3.500',
+  lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3M12 14.500v2', unlock: 'M6 11h12v9H6zM8.500 11V7a3.500 3.500 0 016.800-1.200M12 14.500v2',
+  move: 'M12 3v18M3 12h18M9.500 5.500L12 3l2.500 2.500M9.500 18.500L12 21l2.500-2.500M5.500 9.500L3 12l2.500 2.500M18.500 9.500L21 12l-2.500 2.500',
   install: 'M12 3v10M8.500 9.500L12 13l3.500-3.500M8 6H5v11h14V6h-3M9 20.500h6', // onto the device
 };
 export const icon = (n, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${n === 'more' ? 3 : 1.7}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[n]}"/></svg>`;

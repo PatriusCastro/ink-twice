@@ -67,6 +67,9 @@ export function makeObject(o) {
   return Object.freeze(fresh);
 }
 
+/** Locked text stays as it is until it is unlocked. */
+export function lockText({ locked, ...o }, on) { return makeObject(on ? { ...o, locked: true } : o); }
+
 export function transformObject(o, t) {
   const to = mover(t), k = t.k ?? 1;
   if (o.type === 'shape') {

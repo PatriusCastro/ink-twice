@@ -265,7 +265,7 @@ export function createApp({ db, files, mail, origin, appDir, space = 2e9, proxy 
     return r.run({ req, res, me, args: r.at.exec(url.pathname).slice(1), body: req.method === 'POST' ? await bodyOf(req) : null });
   }
 
-  const csp = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' blob: data:; media-src blob:; connect-src 'self' blob: https://fonts.googleapis.com https://fonts.gstatic.com ${files.origin ?? ''}; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+  const csp = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' blob: data:; media-src blob:; connect-src 'self' blob: ${files.origin ?? ''}; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
   async function page(req, res, url) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
     let path;

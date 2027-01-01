@@ -68,7 +68,7 @@ export class PdfPath {
  */
 export function inkTo(pen, stroke, color, alpha) {
   const dots = [], skip = () => {};
-  outline(stroke, { moveTo: skip, lineTo: skip, closePath: skip, arc: (x, y, r) => dots.push([x, y, r]) });
+  outline(stroke, { moveTo: skip, lineTo: skip, arc: (x, y, r) => dots.push([x, y, r]) });
   const even = dots.every((d) => Math.abs(d[2] - dots[0][2]) < 1e-6);
   pen.globalAlpha = alpha;
   pen.fillStyle = pen.strokeStyle = color;

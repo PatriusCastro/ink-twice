@@ -1,6 +1,6 @@
 // Small shared UI pieces: element helper, popover, toast, paper picker.
-import { drawPaper } from '../core/render.js';
-import { PAPERS, SIDES, SIZES, TEMPLATES, TONES, sizeOf } from '../core/model.js';
+import { drawPaper, toneOf } from '../core/render.js';
+import { LINE_WIDTHS, PLAIN, SIDES, SIZES, TEMPLATES, TONES, paperName, readPaper, sizeOf } from '../core/model.js';
 import { label } from './icons.js';
 import { prefs } from './platform.js';
 
@@ -79,7 +79,10 @@ export function toast(text, action, fn) {
   gone = setTimeout(() => (box.hidden = true), action ? 7000 : 3600);
 }
 
-const PAPER_NAMES = { ruled: 'Ruled', grid: 'Grid', dots: 'Dots', blank: 'Blank', split: 'Cue and summary', columns: 'Two columns', thirds: 'Three columns', boxes: 'Four boxes', checklist: 'Checklist', week: 'Week', music: 'Music' };
+export const INK = ['#1d2b6b', '#15171f', '#d4145a', '#0f7a5a', '#d93a1f', '#2f86d6', '#8a4b1f', '#f4f6ff'];
+export const INK_NAMES = ['Carbon blue', 'Black', 'Rose', 'Green', 'Tomato', 'Sky', 'Brown', 'White'];
+const PAPER_NAMES = { ruled: 'Ruled', grid: 'Grid', dots: 'Dots', blank: 'Blank', split: 'Cue and summary', boxes: 'Four boxes', checklist: 'Checklist', week: 'Week', music: 'Music' };
+const PAGE = { '#fbf1de': 'Cream', '#fde4ea': 'Rose', '#e0f3e4': 'Mint', '#dfeefb': 'Sky', '#ebe4fa': 'Lilac', '#e8eaee': 'Grey', '#15171f': 'Black' }; // page colours, soft enough to write on
 const TONE_NAMES = { white: 'White', canary: 'Canary', night: 'Night' };
 
 /** A few buttons of which one is on. */
@@ -133,28 +136,73 @@ export function sizePicker(value, least = [0, 0]) {
 
 /** Swatches drawn with the real paper renderer, so they can't drift from the page. */
 export function paperPicker(value, onChange) {
-  const state = { paper: value.paper, tone: value.tone }, box = el('div', 'papers');
+  const state = { paper: value.paper, tone: value.tone }, box = el('div', 'papers'), above = el('div'), line = el('div'), below = el('div'), page = el('div');
+  let last = { plain: 'ruled', n: 1, width: 1 }; // the last plain paper and column lines picked. A template has neither, so they are kept for after it
+  const named = (more) => ({ paper: paperName({ ...last, ...more }) });
+  const set = (change) => { Object.assign(state, change); onChange(change); draw(); };
+
+  // These are never rebuilt, or a finger would lose the slider. The pictures follow at once, and the page changes when you let go, as one step to undo.
+  const live = (input, key, change) => { input.oninput = () => { Object.assign(state, change()); draw(); }; input.onchange = () => onChange({ [key]: state[key] }); };
+  const colours = (title, list, mixing, key, change) => { // list is of [colour, name]
+    const dots = el('div', 'row'), mix = el('label', 'mix', mixing), input = el('input');
+    dots.setAttribute('role', 'group');
+    dots.ariaLabel = title;
+    for (const [c, name] of list) {
+      const b = el('button', 'ink');
+      b.type = 'button';
+      b.ariaLabel = b.title = name;
+      b.onclick = () => set(change(c));
+      dots.append(b);
+    }
+    input.type = 'color';
+    live(input, key, () => change(input.value));
+    mix.append(input);
+    return { dots, mix, show: (now, own) => { [...dots.children].forEach((b, i) => { b.style.setProperty('--c', list[i][0] ?? own); b.ariaPressed = list[i][0] === now; }); input.value = now ?? own; } };
+  };
+  const lines = colours('Colour of the column lines', [[undefined, 'The paper\'s own'], ...INK.slice(0, 6).map((c, i) => [c, INK_NAMES[i]])], 'Mix a line colour', 'paper', (color) => named({ color }));
+  const sheets = colours('More page colours', Object.entries(PAGE), 'Mix a page colour', 'tone', (tone) => ({ tone }));
+  const slide = el('label', 'slide', 'Line width'), range = el('input');
+  Object.assign(range, { type: 'range', min: LINE_WIDTHS[0], max: LINE_WIDTHS[1], step: 0.5 });
+  live(range, 'paper', () => named({ width: +range.value }));
+  slide.append(range);
+  line.append(el('small', '', 'Column lines'), lines.dots, lines.mix, slide);
+  page.append(sheets.dots, sheets.mix);
+  box.append(above, line, below, page);
+
   const draw = () => {
-    const row = (title, list, key, names) => {
+    const now = readPaper(state.paper), { n } = now, tone = toneOf(state.tone);
+    if (n > 1) last = now; else if (n) last = { ...last, n, plain: now.plain };
+    line.hidden = !(n > 1);
+    lines.show(last.color, tone.margin);
+    sheets.show(tone.sheet);
+    range.value = last.width;
+    const row = (title, list) => { // list is of [name, what it changes, is it on]
       const r = el('div', 'row');
       r.setAttribute('role', 'group');
       r.ariaLabel = title;
-      for (const v of list) {
-        const b = el('button', 'paper'), c = el('canvas'), look = { ...state, [key]: v, w: 240, h: 305 };
+      for (const [name, change, on, shown = change] of list) {
+        const b = el('button', 'paper'), c = el('canvas'), look = { ...state, ...shown, w: 240, h: 305 };
         b.type = 'button';
         c.width = 132; c.height = 168;
         const ctx = c.getContext('2d');
         ctx.scale(0.55, 0.55);
         drawPaper(ctx, look, 'notes', 4);
-        b.ariaPressed = state[key] === v;
-        b.append(c, el('span', '', names[v]));
-        b.onclick = () => { state[key] = v; onChange({ [key]: v }); draw(); };
+        b.ariaPressed = !!on;
+        b.append(c, el('span', '', name));
+        b.onclick = () => set(change);
         r.append(b);
       }
       return [el('small', '', title), r];
     };
-    const had = box.contains(document.activeElement) && document.activeElement.textContent;
-    box.replaceChildren(...row('Plain', PAPERS.filter((p) => !TEMPLATES.includes(p)), 'paper', PAPER_NAMES), ...row('Templates', TEMPLATES, 'paper', PAPER_NAMES), ...row('Colour', TONES, 'tone', TONE_NAMES));
+    const had = (above.contains(document.activeElement) || below.contains(document.activeElement)) && document.activeElement.textContent;
+    above.replaceChildren(
+      ...row('Plain', PLAIN.map((p) => [PAPER_NAMES[p], named({ plain: p, n: n ?? 1 }), n && p === last.plain, { paper: p }])), // another paper keeps the columns
+      ...row('Columns', ['None', 'Two', 'Three'].map((name, i) => [name, named({ n: i + 1 }), n === i + 1])),
+    );
+    below.replaceChildren(
+      ...row('Templates', TEMPLATES.map((p) => [PAPER_NAMES[p], { paper: p }, p === state.paper])),
+      ...row('Page colour', TONES.map((t) => [TONE_NAMES[t], { tone: t }, t === state.tone])),
+    );
     if (had) [...box.querySelectorAll('button')].find((b) => b.textContent === had)?.focus(); // the keyboard stays where it was
   };
   draw();

@@ -1,16 +1,29 @@
 // Draws a page onto any 2D context. The caller sets the transform so that one
 // unit equals one page point.
 import { INKS, outline } from './ink.js';
+import { readPaper } from './model.js';
 import { boundsOf, mover, overlaps } from './geometry.js';
 import { corners, drawLink, shapePath, tapePath } from './objects.js';
 import { LINE, breakLines, fontFor } from './text.js';
 
-export const TONE = {
+const TONE = {
   white: { sheet: '#ffffff', line: '#c3cff0', margin: '#f2a0b8' },
   canary: { sheet: '#fff3b0', line: '#cdbb62', margin: '#e58a8a' },
-  night: { sheet: '#1c2242', line: '#3a4373', margin: '#8a4a68' },
+  night: { sheet: '#1c2242', line: '#3a4373', margin: '#8a4a68', dark: true },
 };
 export const SECOND_SHEET = { sheet: '#ffe9f1', line: '#f0b9cc', margin: '#c96d8b' };
+
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const mix = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+/** The colours of a page: { sheet, line, margin, dark }. For a colour of your own the lines are worked out from it, so that they show on any. */
+export function toneOf(tone, mode = 'notes') {
+  let t = TONE[tone] ?? TONE.white;
+  if (tone?.[0] === '#') {
+    const [r, g, b] = rgb(tone).map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)), dark = 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18; // where white writing reads better than black
+    t = { sheet: tone, line: mix(tone, dark ? '#a9b6ff' : '#1d2b6b', 0.24), margin: mix(tone, dark ? '#ff8fb1' : '#d4145a', 0.45), dark };
+  }
+  return mode === 'memory' && !t.dark ? SECOND_SHEET : t;
+}
 
 const paths = new WeakMap();
 export function pathOf(stroke) {
@@ -34,7 +47,7 @@ export function drawStroke(ctx, s, color = s.color, alpha = INKS[s.tool].alpha) 
  * says which ink a playing recording has not reached. Compare has its own shades and ignores it.
  */
 export function eachThing(page, { mode = 'notes', hide = null, view = null, pale = null }, paint) {
-  const both = mode === 'compare', night = page.tone === 'night';
+  const both = mode === 'compare', night = toneOf(page.tone).dark;
   const show = (s) => (both || s.layer === (mode === 'memory' ? 1 : 0)) && !hide?.has(s.id) && (!view || overlaps(s.box, view));
   const ink = page.strokes.filter(show), objects = page.objects.filter(show), of = (type) => objects.filter((o) => o.type === type);
   // Compare: first pass in pale blue, second pass in rose. Whatever stays pale was forgotten.
@@ -123,7 +136,7 @@ export function drawObject(ctx, o, color = o.color ?? o.style?.color, alpha = 1,
 export const showsPdf = (page, mode) => !!page.background && mode !== 'memory';
 
 export function drawPaper(ctx, page, mode = 'notes', bold = 1) { // bold thickens the lines, for pictures too small to show them
-  const tone = mode === 'memory' && page.tone !== 'night' ? SECOND_SHEET : TONE[page.tone] ?? TONE.white;
+  const tone = toneOf(page.tone, mode);
   const { w, h } = page;
   ctx.fillStyle = tone.sheet;
   ctx.fillRect(0, 0, w, h);
@@ -131,20 +144,21 @@ export function drawPaper(ctx, page, mode = 'notes', bold = 1) { // bold thicken
   ctx.lineWidth = 0.6 * bold;
   const rows = (from, to, gap, x0 = 0, x1 = w) => { for (let y = from; y <= to; y += gap) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); } };
   ctx.beginPath();
-  if (page.paper === 'ruled') {
+  const { plain = page.paper, n = 1, color = tone.margin, width } = readPaper(page.paper);
+  if (plain === 'ruled') {
     rows(86, h - 30, 25);
     ctx.stroke();
     ctx.beginPath();
     ctx.strokeStyle = tone.margin;
     ctx.moveTo(64, 0); ctx.lineTo(64, h);
-  } else if (page.paper === 'grid') {
+  } else if (plain === 'grid') {
     rows(18, h, 18);
     for (let x = 18; x < w; x += 18) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
-  } else if (page.paper === 'dots') {
+  } else if (plain === 'dots') {
     for (let y = 18; y < h; y += 18) for (let x = 18; x < w; x += 18) { ctx.moveTo(x + 0.9 * bold, y); ctx.arc(x, y, 0.9 * bold, 0, 7); }
     ctx.fill();
-    return;
-  } else if (page.paper === 'split') {
+    ctx.beginPath();
+  } else if (plain === 'split') {
     // Cue column on the left, summary strip at the foot.
     const cue = Math.round(w * 0.28), foot = h - 130;
     rows(86, foot - 12, 25, cue);
@@ -154,30 +168,28 @@ export function drawPaper(ctx, page, mode = 'notes', bold = 1) { // bold thicken
     ctx.lineWidth = bold;
     ctx.moveTo(cue, 0); ctx.lineTo(cue, foot);
     ctx.moveTo(0, foot); ctx.lineTo(w, foot);
-  } else if (page.paper !== 'blank') template(ctx, page, tone, rows, bold);
+  } else if (plain !== 'blank') template(ctx, page, tone, rows, bold);
+  ctx.stroke();
+  if (n === 1) return;
+  const snap = (v) => (plain === 'grid' || plain === 'dots' ? Math.round(v / 18) * 18 : v); // on a line of the grid, not beside one
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width + bold - 1;
+  for (let i = 1; i < n; i++) { const x = snap((w * i) / n); ctx.moveTo(x, 0); ctx.lineTo(x, h); }
   ctx.stroke();
 }
 
 /** The other templates. They have no words on them: a page may be in any language. The path is left for the caller to stroke. */
 function template(ctx, { w, h, paper }, tone, rows, bold) {
   const side = Math.min(30, w * 0.06), top = Math.min(64, h * 0.12), right = w - side, foot = h - side, gap = 14; // room for a title, less of it on a small card
-  const columns = (n) => {
-    const wide = (right - side - (n - 1) * gap * 2) / n;
-    for (let i = 0; i < n; i++) rows(top + 22, foot, 25, side + i * (wide + gap * 2), side + i * (wide + gap * 2) + wide);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.strokeStyle = tone.margin;
-    for (let i = 1; i < n; i++) { const x = side + i * (wide + gap * 2) - gap; ctx.moveTo(x, top); ctx.lineTo(x, foot); }
-  };
+
   const box = (x, y, bw, bh) => { ctx.moveTo(x, y); ctx.lineTo(x + bw, y); ctx.lineTo(x + bw, y + bh); ctx.lineTo(x, y + bh); ctx.closePath(); };
   const boxes = (across, down) => {
     const bw = (right - side - (across - 1) * gap) / across, bh = (foot - top - (down - 1) * gap) / down;
     ctx.lineWidth = bold;
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) box(side + i * (bw + gap), top + j * (bh + gap), bw, bh);
   };
-  if (paper === 'columns') columns(2);
-  else if (paper === 'thirds') columns(3);
-  else if (paper === 'boxes') boxes(2, 2);
+  if (paper === 'boxes') boxes(2, 2);
   else if (paper === 'week') boxes(2, 4); // seven days, and one for notes
   else if (paper === 'checklist') {
     rows(top + 24, foot, 28, side + 26, right);

@@ -68,7 +68,17 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 
 ## Templates
 
+Columns are not a template. They are lines from the top edge to the bottom edge, added to whichever plain paper is picked, and another plain paper keeps them. On grid and dots they fall on a line of the grid. Their colour and width can be changed while there are columns. Without a colour of their own they follow the colour of the paper.
+
 A template is a paper, drawn by `drawPaper()` in `render.js`. It has lines and boxes but no words, leaves room for a title, and fits every page size. Its picture in the picker comes from the same code, with thicker lines. To add one, name it in `TEMPLATES` in `model.js` and `PAPER_NAMES` in `kit.js`, and draw it. The tests check that it stays on the page.
+
+## Page colours
+
+White, Canary and Night have colours chosen by hand. For any other, `toneOf()` in `render.js` works out the lines, the margin and the words on the tab, so they show on light and dark pages alike. Ready-made ones are soft enough to write on with every pen.
+
+## Cursors
+
+The mouse shows what it would do: a crosshair draws, an I-beam types, a hand moves the page, crossed arrows move a thing, a pointing finger opens or picks up, and a handle shows its direction. The eraser shows only its ring. All of it is in `cursorAt()` in `editor.js`.
 
 ## Voice
 

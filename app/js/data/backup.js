@@ -1,6 +1,6 @@
 // Backups: a zip with every notebook in data.json and the PDFs, pictures and recordings they use in files/.
 // Phase 1 made a bare .inktwice.json, which is the same JSON and still opens.
-import { BINDINGS, PAPERS, PICTURES, SCHEMA, TONES, cleanTags } from '../core/model.js';
+import { BINDINGS, PICTURES, SCHEMA, cleanTags, isPaper, isTone } from '../core/model.js';
 import { clamp } from '../core/geometry.js';
 import { background, num, object, pick, sheetSize, side, stroke } from '../core/check.js';
 import { newId } from '../core/ink.js';
@@ -52,7 +52,7 @@ export function fromBackup(text, newFile = () => null) {
     const id = newId('n'), now = Date.now();
     const clean = list(pages).map((p) => ({
       id: ids.get(p.id) ?? newId('p'), notebookId: id, w: side(p.w, 595), h: side(p.h, 842),
-      paper: pick(p.paper, PAPERS, 'blank'), tone: pick(p.tone, TONES, 'white'),
+      paper: isPaper(p.paper) ? p.paper : 'blank', tone: isTone(p.tone) ? p.tone : 'white',
       strokes: list(p.strokes).map((s) => stroke(s, now)).filter(Boolean),
       objects: list(p.objects).map((o) => object(o, newFile, newPage)).filter(Boolean),
       ...background(p.background, newFile),
@@ -64,7 +64,7 @@ export function fromBackup(text, newFile = () => null) {
       folder: typeof folder === 'string' ? folder.trim().slice(0, 120) : '',
       book: {
         id, schema: SCHEMA, title: String(book?.title ?? 'Untitled').slice(0, 120), binding: pick(book?.binding, BINDINGS, 'carbon'), picture: pick(book?.picture, PICTURES, 'page'),
-        size: sheetSize(book?.size) ?? 'a4', paper: pick(book?.paper, PAPERS, 'ruled'), tone: pick(book?.tone, TONES, 'white'),
+        size: sheetSize(book?.size) ?? 'a4', paper: isPaper(book?.paper) ? book.paper : 'ruled', tone: isTone(book?.tone) ? book.tone : 'white',
         pageIds: clean.map((p) => p.id), created: num(book?.created, now), updated: now, lastPage: 0,
         tags: cleanTags(book?.tags), favourite: book?.favourite === true,
         outline: list(book?.outline).slice(0, 5000).map((e) => ({ title: String(e?.title ?? '').slice(0, 200), pageId: ids.get(e?.pageId), level: clamp(Math.round(num(e?.level, 0)), 0, 4) })).filter((e) => own.has(e.pageId)),

@@ -2,15 +2,34 @@
 // a future sync server all see the same shape. See docs/DATA-MODEL.md.
 import { newId } from './ink.js';
 
-export const SCHEMA = 7; // 2 added page.background, 3 added page.objects, 4 added folders, tags, favourites, the bin and the outline, 5 added recordings, 6 added sizes of your own, 7 added templates
+export const SCHEMA = 8; // 2 added page.background, 3 added page.objects, 4 added folders, tags, favourites, the bin and the outline, 5 added recordings, 6 added sizes of your own, 7 added templates, 8 added columns on any plain paper, page colours of your own and locked text
 export const BIN_DAYS = 30; // how long a deleted notebook can still come back
 export const SIZES = { a4: [595, 842], letter: [612, 792], wide: [842, 595], square: [700, 700] };
 export const SIDES = [198, 2835]; // the shortest and longest side of a size of your own: 70 mm to 1 m
 /** A notebook's size as [w, h]. It is a name from SIZES, or [w, h] itself. */
 export const sizeOf = (size) => (Array.isArray(size) ? size : SIZES[size]);
-export const TEMPLATES = ['split', 'columns', 'thirds', 'boxes', 'checklist', 'week', 'music']; // papers with a layout of their own
-export const PAPERS = ['ruled', 'grid', 'dots', 'blank', ...TEMPLATES];
+export const PLAIN = ['ruled', 'grid', 'dots', 'blank'];
+export const TEMPLATES = ['split', 'boxes', 'checklist', 'week', 'music']; // papers with a layout of their own
+/** The name of a plain paper cut into n columns, 1 to 3. The ruled ones came first and keep their old names. */
+const inColumns = (plain, n) => (n === 1 ? plain : plain === 'ruled' ? ['columns', 'thirds'][n - 2] : `${plain}-${n}`);
+export const COLUMNS = Object.fromEntries(PLAIN.flatMap((plain) => [1, 2, 3].map((n) => [inColumns(plain, n), { plain, n }]))); // the way back: paper name to { plain, n }
+export const PAPERS = [...Object.keys(COLUMNS), ...TEMPLATES];
+export const LINE_WIDTHS = [0.5, 6];
+const LINED = /^([a-z]+(?:-\d)?)\/(#[0-9a-f]{6})?\/(\d(?:\.\d)?)$/; // column lines of your own: name/colour/width, as in 'grid-2/#d4145a/2.5'. No colour means the paper's own
+/** What a paper is made of: { plain, n, color, width }. A template has no plain and no n. */
+export function readPaper(paper) {
+  const [, name = paper, color, width = 1] = LINED.exec(paper) ?? [];
+  return { ...(Object.hasOwn(COLUMNS, name) && COLUMNS[name]), color, width: +width };
+}
+/** The other way round, for plain papers and columns. */
+export const paperName = ({ plain, n, color, width }) => inColumns(plain, n) + (n > 1 && (color || width !== 1) ? `/${color ?? ''}/${width}` : '');
+export function isPaper(v) {
+  if (typeof v !== 'string' || PAPERS.includes(v)) return typeof v === 'string';
+  const { n, width } = readPaper(v);
+  return n > 1 && width >= LINE_WIDTHS[0] && width <= LINE_WIDTHS[1];
+}
 export const TONES = ['white', 'canary', 'night'];
+export const isTone = (v) => typeof v === 'string' && (TONES.includes(v) || /^#[0-9a-f]{6}$/.test(v)); // or a page colour of your own
 export const BINDINGS = ['carbon', 'mint', 'tomato', 'sun', 'rose', 'graphite', 'paper']; // cover colours
 export const PICTURES = ['page', 'squiggle', 'drop', 'cell', 'hand', 'flask', 'sums', 'speech', 'globe', 'column', 'music', 'planet']; // cover pictures. 'page' is the notebook's own first page
 

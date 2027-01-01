@@ -12,10 +12,10 @@ const op = (o) => ({ device, clock: 3, kind: 'ink', pageId: page, added: [], rem
 const same = (o) => assert.deepEqual(JSON.parse(JSON.stringify(cleanOp(JSON.parse(JSON.stringify(o)), book))), JSON.parse(JSON.stringify(o)));
 
 test('every kind of op the app makes passes unchanged', () => {
-  const things = [ink, picture, makeObject({ type: 'text', layer: 0, frame, text: 'Hi', style: { size: 12, color: '#15171f', bold: true, align: 'left', font: 'serif' } }), makeObject({ type: 'tape', layer: 0, frame, color: '#ffce3a', open: true }),
+  const things = [ink, picture, makeObject({ type: 'text', locked: true, layer: 0, frame, text: 'Hi', style: { size: 12, color: '#15171f', bold: true, align: 'left', font: 'serif' } }), makeObject({ type: 'tape', layer: 0, frame, color: '#ffce3a', open: true }),
     makeObject({ type: 'link', layer: 0, frame, color: '#2f63d9', to: { page } }), makeObject({ type: 'link', layer: 0, frame, color: '#2f63d9', to: { url: 'https://example.com/' } }), makeObject({ type: 'shape', layer: 0, shape: 'line', pts: [0, 0, 5, 5], color: '#15171f', size: 2 })];
   same(op({ added: things.map((s, i) => [s, i + 1]), removed: [newId('s'), newId('o')] }));
-  for (const [f, v] of Object.entries({ title: 'Cells', binding: 'mint', picture: 'cell', size: 'a4', paper: 'grid', tone: 'night', tags: ['a'], favourite: true, folder: '', deletedAt: null, created: 5, updated: 6 })) same(set(book, f, v));
+  for (const [f, v] of Object.entries({ title: 'Cells', binding: 'mint', picture: 'cell', size: 'a4', paper: 'grid-2/#d4145a/2.5', tone: '#dfeefb', tags: ['a'], favourite: true, folder: '', deletedAt: null, created: 5, updated: 6 })) same(set(book, f, v));
   for (const [f, v] of Object.entries({ rank: 1.5, paper: 'dots', tone: 'white', sheet: { w: 10, h: 20, background: { kind: 'pdf', fileId: SHA, index: 2, rotate: 90 } }, outline: [{ title: 'x', level: 1 }] })) same(set(page, f, v));
   same(set(page, 'rank', null));
   for (const [f, v] of Object.entries({ name: 'Week 3', recording: { started: 9, spans: [{ at: 9, offset: 0, length: 4 }], fileId: SHA } })) same(set(newId('r'), f, v));

@@ -48,7 +48,7 @@ Automated tests use a simulated pen. These checks need a real iPad and Apple Pen
 27. Tap with the text tool. The keyboard opens and does not cover what you type. Write into the box with Scribble too.
 28. Add a picture from Photos, then one from the camera. Both are the right way up. Crop one.
 29. Copy a picture in another app and paste it with Cmd V on a keyboard.
-30. Lasso a picture, some text and ink together. Move, size and turn them, then undo each step.
+30. Type a line, and drag Move in the bar above it with a finger. The keyboard must stay. End it, then drag the text itself with the pen. Lock it, and try to move it. Then lasso a picture, some text and ink together. Move, size and turn them, then undo each step.
 31. Put tape over a word. Tap it with a finger, then with the Pencil. It opens and covers again. Your resting palm never does this.
 32. Lay the ruler down, turn it with a finger, and draw along it with your hand resting on it.
 33. Export the page as a PDF and open it in Files. Everything is there. Remember that tape hides but does not remove what is under it.
@@ -86,7 +86,7 @@ Open the app from the Home Screen for these. Safari behaves differently.
 54. Tap the pen twice. Move Pressure, Pointed ends and Steadying to each end and write a few words every time. Does each do what it says, and does the ink keep up with the nib at full steadying?
 55. Type in each of the four fonts. The words must not move when you stop typing.
 
-56. Open More and try each template. Are its lines easy to see, and easy to write over?
+56. Fill a page with writing, then drag and pinch it for a while. It may be soft while it moves, but it must keep up with your fingers. Then open More and try each template, and columns on each plain paper. Drag the line width and mix a colour. Do the same for the page colour. Are its lines easy to see, and easy to write over?
 57. Highlight a few lines of a PDF, quickly. Do the lines come out straight and on the words? Then circle a word with the highlighter. It must stay a circle.
 
 ## Sync

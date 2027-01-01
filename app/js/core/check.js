@@ -2,7 +2,7 @@
 // believes it: backup files, and ops from other devices. Nothing unknown gets through.
 import { clamp } from './geometry.js';
 import { INKS, makeStroke } from './ink.js';
-import { BINDINGS, PAPERS, PICTURES, SIDES, SIZES, TONES, cleanTags, webAddress } from './model.js';
+import { BINDINGS, PICTURES, SIDES, SIZES, cleanTags, isPaper, isTone, webAddress } from './model.js';
 import { LINK_COLOUR, SHAPES, makeObject } from './objects.js';
 import { cleanSpans } from './sound.js';
 import { FONTS } from './text.js';
@@ -32,7 +32,7 @@ export function object(o, newFile, newPage) {
     return url || page ? makeObject({ ...base, color: colour(o.color, LINK_COLOUR), to: url ? { url } : { page } }) : null;
   }
   if (o.type === 'tape') return makeObject({ ...base, color: colour(o.color, '#ffce3a'), open: o.open === true });
-  if (o.type === 'text') return typeof o.text === 'string' && o.text ? makeObject({ ...base, text: o.text.slice(0, 20000), style: { size: clamp(num(o.style?.size, 16), 1, 1000), color: colour(o.style?.color), bold: o.style?.bold === true, align: pick(o.style?.align, ['left', 'centre', 'right'], 'left'), ...(typeof o.style?.font === 'string' && Object.hasOwn(FONTS, o.style.font) ? { font: o.style.font } : {}) } }) : null;
+  if (o.type === 'text') return typeof o.text === 'string' && o.text ? makeObject({ ...base, ...(o.locked === true && { locked: true }), text: o.text.slice(0, 20000), style: { size: clamp(num(o.style?.size, 16), 1, 1000), color: colour(o.style?.color), bold: o.style?.bold === true, align: pick(o.style?.align, ['left', 'centre', 'right'], 'left'), ...(typeof o.style?.font === 'string' && Object.hasOwn(FONTS, o.style.font) ? { font: o.style.font } : {}) } }) : null;
   const fileId = o.type === 'image' && newFile(o.fileId, 'image'), c = o.crop;
   return fileId && numbers(c, 4) && c[0] >= 0 && c[1] >= 0 && c[2] <= 1 && c[3] <= 1 && c[0] < c[2] && c[1] < c[3] ? makeObject({ ...base, fileId, crop: [...c] }) : null;
 }
@@ -51,14 +51,15 @@ const isId = (v, first) => typeof v === 'string' && ID.test(v) && v[0] === first
 const sha = (v) => (typeof v === 'string' && SHA.test(v) ? v : null);
 const time = (v) => (Number.isFinite(v) && v >= 0 && v < 1e14 ? v : undefined);
 const one = (list) => (v) => (list.includes(v) ? v : undefined);
+const paper = (v) => (isPaper(v) ? v : undefined), tone = (v) => (isTone(v) ? v : undefined);
 const words = (most) => (v) => (typeof v === 'string' ? v.slice(0, most) : undefined);
 const orNull = (fn) => (v) => (v === null ? null : fn(v));
 
 /** What may be set, by the first letter of its target. Each gives back a clean value, or undefined to refuse. */
 const FIELDS = {
-  n: { title: words(120), binding: one(BINDINGS), picture: one(PICTURES), size: sheetSize, paper: one(PAPERS), tone: one(TONES), tags: (v) => (Array.isArray(v) ? cleanTags(v) : undefined), favourite: one([true, false]), folder: words(120), deletedAt: orNull(time), created: time, updated: time },
+  n: { title: words(120), binding: one(BINDINGS), picture: one(PICTURES), size: sheetSize, paper, tone, tags: (v) => (Array.isArray(v) ? cleanTags(v) : undefined), favourite: one([true, false]), folder: words(120), deletedAt: orNull(time), created: time, updated: time },
   p: {
-    rank: orNull((v) => (Number.isFinite(v) && v > 0 ? v : undefined)), paper: one(PAPERS), tone: one(TONES),
+    rank: orNull((v) => (Number.isFinite(v) && v > 0 ? v : undefined)), paper, tone,
     sheet: (v) => (v && typeof v === 'object' ? { w: side(v.w, 595), h: side(v.h, 842), ...background(v.background, sha) } : undefined),
     outline: (v) => (Array.isArray(v) ? v.slice(0, 200).map((e) => ({ title: String(e?.title ?? '').slice(0, 200), level: clamp(Math.round(num(e?.level, 0)), 0, 4) })) : undefined),
   },

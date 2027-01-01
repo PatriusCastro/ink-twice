@@ -46,7 +46,7 @@ Open this folder in Claude Code and say:
       js/core/      ink engine, geometry, camera, documents. Pure and tested.
       js/data/      storage, PDFs, pictures and sound in and out, backup files, sample notebooks
       js/ui/        input, editor, library
-      vendor/       PDF.js, pdf-lib and the Kalam font, unchanged, with their licences
+      vendor/       PDF.js, pdf-lib and the Gabarito and Kalam fonts, unchanged, with their licences
     docs/           the spec, written for people and language models
     server/         the sync server, which is optional
     tests/          npm test

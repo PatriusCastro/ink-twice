@@ -10,20 +10,23 @@ Version 5 only adds the two stores for sound.
 
 Version 6 only adds the four stores for sync. Notebooks and pages gain a `rev` at their next save. One without it is fine.
 
-Schema 6 changes no store. It lets a notebook have a size of its own and text a font, so an older app refuses such a backup instead of misreading it. Schema 7 adds templates, for the same reason.
+Schema 6 changes no store. It lets a notebook have a size of its own and text a font, so an older app refuses such a backup instead of misreading it. Schema 7 adds templates and schema 8 adds columns on any plain paper, page colours of your own and locked text, for the same reason.
 
 ## Records
 
 ```ts
 type Notebook = {
   id: string;            // "n..."
-  schema: 1 | 2 | 3 | 4 | 5 | 6;     // the version that made it
+  schema: number;        // 1 to 8, the version that made it
   title: string;         // never empty; "Untitled" by default
   binding: 'carbon' | 'mint' | 'tomato' | 'sun' | 'rose' | 'graphite' | 'paper';   // cover colour
   picture?: 'page' | 'squiggle' | 'drop' | ...;   // cover picture, listed in core/model.js. Missing means 'page', the notebook's own first page
   size: 'a4' | 'letter' | 'wide' | 'square' | [w: number, h: number];   // default for new pages. Your own size is in points, 198 to 2,835 a side
-  paper: 'ruled' | 'grid' | 'dots' | 'blank' | 'split' | 'columns' | 'thirds' | 'boxes' | 'checklist' | 'week' | 'music';
-  tone: 'white' | 'canary' | 'night';
+  paper: 'ruled' | 'grid' | 'dots' | 'blank'   // the plain ones
+    | 'columns' | 'grid-2' | 'dots-2' | 'blank-2' | 'thirds' | 'grid-3' | 'dots-3' | 'blank-3'   // the same in two or three columns. 'columns' and 'thirds' are ruled
+    | 'split' | 'boxes' | 'checklist' | 'week' | 'music';
+                         // columns may carry a line of their own, name/colour/width: 'grid-2/#d4145a/2.5'. 'grid-2//3' keeps the paper's own colour. Read it with readPaper()
+  tone: 'white' | 'canary' | 'night' | string;   // or a page colour of your own, '#dfeefb'. toneOf() in render.js works out its lines
   pageIds: string[];     // reading order; the only source of truth for order
   created: number; updated: number;            // ms since 1970
   rev?: number;          // goes up at every save. save() refuses a copy that is not the newest, see D37. Pages have one too
@@ -56,7 +59,7 @@ type PageObject = {      // frozen, made only by makeObject() in core/objects.js
   layer: 0 | 1;
   box: [x0, y0, x1, y1]; // contains everything drawn
 } & (
-  | { type: 'text'; frame: Frame; text: string; style: { size: number; color: string; bold: boolean; align: 'left' | 'centre' | 'right'; font?: 'sans' | 'serif' | 'mono' | 'hand' /* missing means sans */ } }
+  | { type: 'text'; locked?: true; frame: Frame; text: string; style: { size: number; color: string; bold: boolean; align: 'left' | 'centre' | 'right'; font?: 'sans' | 'serif' | 'mono' | 'hand' /* missing means sans */ } }
   | { type: 'image'; frame: Frame; fileId: string; crop: [x0, y0, x1, y1] }   // crop is in parts of the picture, 0 to 1
   | { type: 'tape'; frame: Frame; color: string; open: boolean }
   | { type: 'link'; frame: Frame; color: string; to: { page: string } | { url: string } }   // a page may be in another notebook, or gone

@@ -175,6 +175,7 @@ export class Library {
       const fresh = () => card.seen && card.isConnected && !this.root.hidden;
       if (!fresh() || c.width) return;
       const page = await store.getPage(card.book.pageIds[0]);
+      await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 100); }); // one cover a frame, so the shelf scrolls smoothly. A hidden window has no frames
       if (!page || !fresh()) return;
       pageToCanvas(page, COVER, 'notes', c);
       if (!page.background && !page.objects.some((o) => o.type === 'image')) return;

@@ -24,6 +24,7 @@ export class Input {
     // If the system swallows the pen's lift, fingers must not stay locked out.
     el.addEventListener('lostpointercapture', (e) => { if (e.pointerType === 'pen' && this.penAt === Infinity) this.penAt = e.timeStamp; });
     el.addEventListener('pointerleave', () => this.on.hover(null));
+    for (const t of ['pointerdown', 'pointerup', 'pointercancel']) el.addEventListener(t, (e) => e.pointerType === 'mouse' && this.on.point()); // after the handlers above
     el.addEventListener('wheel', (e) => this.wheel(e), opt);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     // Without these, iPadOS may hold back quick pen taps for Scribble and the text loupe.
@@ -84,7 +85,7 @@ export class Input {
     } else if (this.fingers.has(e.pointerId)) {
       this.drag(e.pointerId, pt);
     } else if (e.pointerType !== 'touch') {
-      this.on.hover(pt);
+      this.on.hover(pt, e.pointerType);
     }
   }
 

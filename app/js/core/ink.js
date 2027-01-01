@@ -1,6 +1,6 @@
 // The ink engine: raw pointer samples in, filled outlines out.
 // Nothing here touches the DOM. Paths are written to any object with the
-// Path2D methods (moveTo, lineTo, closePath, arc), so tests and a future PDF
+// Path2D methods (moveTo, lineTo, arc), so tests and a future PDF
 // writer can pass their own recorder.
 import { boundsOf, clamp, mover } from './geometry.js';
 
@@ -79,8 +79,7 @@ export class Ribbon {
       path.moveTo(a.x - nx * a.r, a.y - ny * a.r);
       path.lineTo(b.x - nx * b.r, b.y - ny * b.r);
       path.lineTo(b.x + nx * b.r, b.y + ny * b.r);
-      path.lineTo(a.x + nx * a.r, a.y + ny * a.r);
-      path.closePath();
+      path.lineTo(a.x + nx * a.r, a.y + ny * a.r); // no closePath(): a fill closes every piece, and Chrome measures the whole path at each call
     }
     this.disc(b, path);
   }
@@ -88,7 +87,6 @@ export class Ribbon {
   disc(p, path = this.path) {
     path.moveTo(p.x + p.r, p.y);
     path.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-    path.closePath();
   }
 }
 

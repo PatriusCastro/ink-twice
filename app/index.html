@@ -14,8 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon.svg">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400..800&display=swap">
+<link rel="preload" href="vendor/gabarito/gabarito-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -75,6 +74,7 @@
     <div id="sel" hidden><i class="turn"></i><i class="wide"></i></div>
     <div id="selmenu" class="bar" hidden></div>
     <div id="cropmenu" class="bar" hidden></div>
+    <div id="typebar" class="bar" role="group" aria-label="Text box" hidden></div>
     <nav id="dock"></nav>
     <div id="player" class="bar" role="group" aria-label="Player" hidden><button id="play"></button><input id="playat" type="range" min="0" step="100" value="0" aria-label="Position"><span id="playtime"></span><button id="speed" aria-label="Speed"></button><button id="closeplayer" aria-label="Close the player"></button></div>
     <div id="pager">

@@ -1,10 +1,10 @@
 // The writing screen: owns the open notebook, the camera, the tools and undo.
-import { Camera, MAX_ZOOM } from '../core/camera.js';
+import { Camera, MAX_ZOOM, Pace } from '../core/camera.js';
 import { clamp, mover, overlaps, unionBounds } from '../core/geometry.js';
 import { FEEL, INKS, StrokeBuilder, isInk, makeStroke, newId } from '../core/ink.js';
 import { History, SIZES, contents, listOutline, newPage, sizeOf, webAddress } from '../core/model.js';
-import { LINK_COLOUR, caughtObject, corners, cropTo, hits, makeObject, shapeInk, sized, tapeFrame, touchesShape, transformThing } from '../core/objects.js';
-import { drawInk, drawPaper, drawStroke, pageToCanvas, showsPdf, textHeight } from '../core/render.js';
+import { LINK_COLOUR, caughtObject, corners, cropTo, hits, lockText, makeObject, shapeInk, sized, tapeFrame, touchesShape, transformThing } from '../core/objects.js';
+import { drawInk, drawPaper, drawStroke, pageToCanvas, showsPdf, textHeight, toneOf } from '../core/render.js';
 import { caught, rubOut, touches } from '../core/select.js';
 import { adjust, level, recognise, straighten } from '../core/shapes.js';
 import { LINE, fontFor } from '../core/text.js';
@@ -22,11 +22,11 @@ import { Pictures, picturesFor, takePicture, textPicture } from './pictures.js';
 import { openWeb, prefs } from './platform.js';
 import { Ruler } from './ruler.js';
 import { Sound } from './sound.js';
-import { $, ask, choice, el, item, menu, paperPicker, sizePicker, toast } from './kit.js';
+import { $, INK, INK_NAMES, ask, choice, el, item, menu, paperPicker, sizePicker, toast } from './kit.js';
 
-const INK = ['#1d2b6b', '#15171f', '#d4145a', '#0f7a5a', '#d93a1f', '#2f86d6', '#8a4b1f', '#f4f6ff'];
+
 const GLOW = ['#ffd400', '#ff8fb1', '#5fd6a4', '#7fc1ff', '#ff9a4d'];
-const INK_NAMES = ['Carbon blue', 'Black', 'Rose', 'Green', 'Tomato', 'Sky', 'Brown', 'White'];
+
 const GLOW_NAMES = ['Yellow', 'Pink', 'Mint', 'Sky', 'Orange'];
 const TAPE = ['#ffce3a', '#ff8fb2', '#8fc4ff', '#a6e0b4', '#d8c7ff'];
 const TAPE_NAMES = ['Yellow', 'Pink', 'Blue', 'Green', 'Lilac'];
@@ -36,7 +36,7 @@ const TOOLS = [['fountain', 'Fountain pen', 'P'], ['ball', 'Ballpoint', 'B'], ['
 const DRAWN = 4; // the first tools are drawn as pens in the tray, the rest are icons
 /** Said once, the first time a tool is picked up. */
 const TIPS = {
-  text: 'Tap the page and type. Tap words to change them.',
+  text: 'Tap the page and type. Tap words to change them, or drag them to move them.',
   tape: 'Drag to cover something. Tap the tape to peek, and again to cover.',
   laser: 'Point at things. The trail fades and is never saved.',
   ruler: 'Drag it to move, drag an end to turn. Ink beside it runs straight.',
@@ -56,6 +56,8 @@ const baseOf = ({ w, h, paper, tone, background, strokes, objects }) => ({ w, h,
 const FONT_NAMES = [['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Typewriter'], ['hand', 'Handwritten']];
 const SLOW_MS = 13;
 const THUMB = 440; // thumbnails are 220 px wide on a Retina screen
+const SLANTS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
+const resizing = (degrees) => SLANTS[Math.round((((degrees % 180) + 180) % 180) / 45) % 4]; // the cursor that points that way
 const KNOB = 30; // how far the turning handle hangs below a selection, in CSS pixels. Matches styles.css
 const FAR = 3; // pages this far off screen let go of their ink
 
@@ -70,6 +72,7 @@ export class Editor {
     this.base = $('#base');
     this.live = $('#live');
     this.cam = new Camera();
+    this.pace = new Pace();
     const kept = prefs.get('tools', {});
     this.tools = Object.fromEntries(Object.entries(DEFAULTS).map(([id, t]) => [id, { ...t, ...kept[id] }])); // tools gain settings over time
     this.tool = prefs.get('tool', 'fountain');
@@ -94,7 +97,7 @@ export class Editor {
       end: () => this.end(), cancel: () => this.cancel(),
       pan: (dx, dy) => this.pan(dx, dy), zoom: (x, y, k) => this.zoom(x, y, k), settle: (vx, vy) => this.settle(vx, vy),
       tap: (n, pt) => (n === 1 ? this.fingerTap(pt) : n === 2 ? this.undo() : n === 3 && this.redo()),
-      hover: (pt) => { this.hover = pt; this.paintLive(); },
+      hover: (pt, type) => { this.hover = pt; this.mouse = type === 'mouse' ? pt : null; this.point(); this.paintLive(); }, point: () => this.point(),
       touchDown: () => menu.close(), stopGlide: () => { this.glide = null; },
       penSeen: () => { if (!prefs.get('pen', false)) { prefs.set('pen', true); if (prefs.get('finger', 'auto') === 'auto') toast('Pencil found. Fingers now move the page.'); } },
       fingerDraws: () => this.fingerDraws(),
@@ -103,7 +106,7 @@ export class Editor {
     this.takeFiles();
     new ResizeObserver(([{ contentRect: r }]) => (r.width !== this.cam.vw || r.height !== this.cam.vh) && this.resize()).observe(this.stage); // it also reports when the stage first shows, and that must not scroll
     addEventListener('keydown', (e) => this.key(e));
-    addEventListener('keyup', (e) => { if (e.code === 'Space') this.input.space = false; });
+    addEventListener('keyup', (e) => { if (e.code === 'Space') { this.input.space = false; this.point(); } });
     for (const ev of ['pagehide', 'blur']) addEventListener(ev, () => this.flush());
     document.addEventListener('visibilitychange', () => document.hidden && this.flush());
   }
@@ -348,7 +351,9 @@ export class Editor {
     const ctx = this.base.getContext('2d'), t0 = performance.now();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.base.width, this.base.height);
-    const cheap = this.moving && this.cost > SLOW_MS;
+    const strokes = this.cam.visible().reduce((n, i) => n + (this.pages[i].strokes?.length ?? 0), 0);
+    const cheap = this.moving && (this.cost > SLOW_MS || this.pace.tooMuch(strokes));
+    if (this.moving && !cheap) this.pace.frame(t0, strokes);
     for (const i of this.cam.visible()) {
       const page = this.pages[i], f = this.cam.frames[i];
       this.enter(ctx, i);
@@ -434,6 +439,37 @@ export class Editor {
     }
   }
 
+  /** Shows with the cursor what the mouse would do where it is. */
+  point() {
+    const want = this.mouse ? this.cursorAt(this.mouse) : '';
+    if (want !== this.cursor) this.live.style.cursor = this.cursor = want;
+  }
+
+  cursorAt(pt) {
+    const { tool, sel, crop, input } = this;
+    if (input.pan) return 'grabbing';
+    if (input.space || this.mode === 'compare') return 'grab';
+    if (crop) {
+      const at = crop.grip ? crop.grip.corner : this.cropSpot(pt);
+      if (at !== null) return at < 0 ? 'move' : resizing((at % 2 ? 135 : 45) + crop.o.frame.angle);
+    }
+    const at = sel && ['lasso', 'text'].includes(tool) && (sel.held?.how ?? this.spot(pt));
+    if (at) return { move: 'move', turn: sel.held ? 'grabbing' : 'grab', size: resizing(45 + sel.frame.angle), wide: resizing(sel.frame.angle) }[at];
+    if (this.stroke) return tool === 'eraser' ? 'none' : tool === 'text' ? 'text' : 'crosshair';
+    if (tool === 'laser') return 'crosshair';
+    const w = this.cam.toWorld(pt.x, pt.y), i = this.cam.pageAt(w.x, w.y), page = this.pages[i];
+    if (!page) return 'grab'; // beside the paper, the mouse moves it
+    if (!page.strokes) return 'progress';
+    if (tool === 'eraser') return 'none'; // its ring is the cursor
+    const { x, y } = this.local(pt, i), over = (...types) => this.topAt(page, x, y, types);
+    if (tool === 'lasso') return over('link', 'tape', 'text', 'shape', 'image') ? 'pointer' : 'crosshair';
+    if (over('link')) return 'pointer';
+    if (tool === 'tape') return over('tape') ? 'pointer' : 'crosshair';
+    if (tool !== 'text') return 'crosshair';
+    const o = over('tape', 'text');
+    return !o ? 'text' : o.type === 'tape' || o.locked ? 'pointer' : 'move';
+  }
+
   // ---------- tools
 
   start(pt, type, forced) {
@@ -442,8 +478,8 @@ export class Editor {
     const w = this.cam.toWorld(pt.x, pt.y), i = this.cam.pageAt(w.x, w.y);
     const tool = forced ?? this.tool;
     if (this.crop && this.grabCrop(pt)) return true;
-    const typed = !!this.typing;
-    if (!this.sel || tool !== 'lasso' || !this.grab(pt)) this.deselect();
+    const typed = !!this.typing || (tool === 'text' && !!this.sel);
+    if (!this.sel || !['lasso', 'text'].includes(tool) || !this.grab(pt)) this.deselect();
     if (this.sel) return true;
     if (tool === 'laser') {
       this.stroke = { kind: 'laser', at: pt };
@@ -468,7 +504,8 @@ export class Editor {
     } else if (tool === 'tape') {
       this.stroke.kind = 'tape';
     } else if (tool === 'text') {
-      Object.assign(this.stroke, { kind: 'text', typed });
+      const o = this.topAt(page, x, y, ['tape', 'text']);
+      Object.assign(this.stroke, { kind: 'text', typed, o: o?.type === 'text' && !o.locked ? o : null });
     } else {
       Object.assign(this.stroke, { kind: 'lasso', poly: [x, y] });
     }
@@ -503,7 +540,12 @@ export class Editor {
       const q = this.local(last, s.i), { size, color } = this.tools.tape;
       if (s.far) s.shown = makeObject({ type: 'tape', layer: this.layer, color, open: false, frame: tapeFrame(...level([s.x0, s.y0, q.x, q.y]), size) });
     } else if (s.kind === 'text') {
-      return;
+      if (!s.far || !s.o) return;
+      this.stroke = null; // it is a drag, not a tap: pick the text up
+      this.backdrop.resume();
+      this.select(s.page, [s.o]);
+      this.grab(s.from, 'move');
+      return this.dragSelection(last);
     } else if (s.kind === 'ink') {
       if (Math.hypot(last.x - s.rest.x, last.y - s.rest.y) > HOLD_PX) { s.rest = last; s.since = performance.now(); }
       if (s.rule) { pts = pts.map(s.rule); ahead = ahead.map(s.rule); }
@@ -597,7 +639,7 @@ export class Editor {
       if (o?.type === 'tape') this.toggleTape(s.page, o); else if (o) this.select(s.page, [o]);
       this.paintLive();
     } else {
-      const mine = (st) => st.layer === this.layer;
+      const mine = (st) => st.layer === this.layer && !st.locked;
       const found = [...s.page.strokes.filter((st) => mine(st) && caught(st, s.poly)), ...s.page.objects.filter((o) => mine(o) && caughtObject(o, s.poly))];
       if (found.length) this.select(s.page, found);
       this.paintLive();
@@ -637,13 +679,14 @@ export class Editor {
   tapText(page, x, y, typed) {
     const o = this.topAt(page, x, y, ['tape', 'text']);
     if (o?.type === 'tape') this.toggleTape(page, o);
+    else if (o?.locked) this.select(page, [o]);
     else if (o || !typed) this.type(page, o, x, y);
   }
 
   /** A finger tap while fingers move the page: it can still peek under tape, and place or end text. */
   fingerTap(pt) {
-    const w = this.cam.toWorld(pt.x, pt.y), i = this.cam.pageAt(w.x, w.y), page = this.pages[i], typed = !!this.typing;
-    this.finishTyping();
+    const w = this.cam.toWorld(pt.x, pt.y), i = this.cam.pageAt(w.x, w.y), page = this.pages[i], typed = !!this.typing || (this.tool === 'text' && !!this.sel);
+    if (this.tool === 'text') this.deselect(); else this.finishTyping();
     if (this.marks) { this.marks = null; this.paintLive(); }
     if (!page?.objects || this.mode === 'compare') return;
     const q = this.local(pt, i), link = this.topAt(page, q.x, q.y, ['link']);
@@ -844,9 +887,11 @@ export class Editor {
   select(page, things) {
     const [x0, y0, x1, y1] = unionBounds(things.map((s) => s.box)), only = things.length === 1 ? things[0] : null;
     this.sel = { page, things, ids: new Set(things.map((s) => s.id)), frame: only?.frame ?? { x: x0, y: y0, w: x1 - x0, h: y1 - y0, angle: 0 }, wide: only?.type === 'text', held: null };
+    const locked = !!only?.locked, free = ['unlock', 'duplicate', 'copy'];
     $('#sel').classList.toggle('words', this.sel.wide);
-    for (const b of $('#selmenu').children) if (b.dataset.for) b.hidden = b.dataset.for !== only?.type;
-    $('#selmenu .inks').hidden = !things.some(canDye);
+    $('#sel').classList.toggle('locked', locked);
+    for (const b of $('#selmenu').querySelectorAll(':scope > button')) b.hidden = (b.dataset.for && b.dataset.for !== only?.type) || (locked ? !free.includes(b.dataset.act) : b.dataset.act === 'unlock');
+    $('#selmenu .inks').hidden = locked || !things.some(canDye);
     this.placeSelection();
   }
 
@@ -884,13 +929,17 @@ export class Editor {
     bar.style.top = (top > 64 ? top - 58 : Math.min(low + 12, this.cam.vh - 60)) + 'px';
   }
 
-  /** Takes hold of the selection: a handle if one is near, else anywhere inside. */
-  grab(pt) {
-    const { page, frame, things, wide } = this.sel, s = this.selScreen(), [u, v] = mover({ a: -s.angle })(pt.x - s.x, pt.y - s.y);
+  /** What a point takes hold of in the selection: a handle if one is near, else anywhere inside. Null outside it, or when it is locked. */
+  spot(pt) {
+    const { things, wide } = this.sel, s = this.selScreen(), [u, v] = mover({ a: -s.angle })(pt.x - s.x, pt.y - s.y);
     const spots = [['size', s.w / 2, s.h / 2], ['turn', 0, s.h / 2 + KNOB], ...(wide ? [['wide', s.w / 2 + 20, 0]] : [])];
     const [near] = spots.map(([how, x, y]) => [how, Math.hypot(u - x, v - y)]).filter((h) => h[1] < 24).sort((a, b) => a[1] - b[1]);
-    if (!near && (Math.abs(u) > s.w / 2 + 8 || Math.abs(v) > s.h / 2 + 8)) return false;
-    const how = near?.[0] ?? 'move', [x, y] = corners(frame)[0];
+    return things[0].locked ? null : near?.[0] ?? (Math.abs(u) > s.w / 2 + 8 || Math.abs(v) > s.h / 2 + 8 ? null : 'move');
+  }
+
+  grab(pt, how = this.spot(pt)) {
+    if (!how) return false;
+    const { page, frame, things } = this.sel, [x, y] = corners(frame)[0];
     this.sel.held = { how, dx: 0, dy: 0, k: 1, a: 0, ...(how === 'turn' ? { ox: frame.x + frame.w / 2, oy: frame.y + frame.h / 2 } : { ox: x, oy: y }), from: this.local(pt, this.pages.indexOf(page)), o: how === 'wide' ? things[0] : null };
     this.redraw();
     return true;
@@ -898,7 +947,10 @@ export class Editor {
 
   dragSelection(pt) {
     const { page, held: h, frame } = this.sel, p = this.local(pt, this.pages.indexOf(page)), dx = p.x - h.from.x, dy = p.y - h.from.y, [u, v] = mover({ a: -frame.angle })(dx, dy);
-    if (h.how === 'move') { h.dx = dx; h.dy = dy; }
+    if (h.how === 'move') {
+      if (this.tool === 'text' && !h.far && Math.hypot(dx, dy) * this.cam.z <= TAP_PX) return; // it may yet be a tap, to edit it
+      Object.assign(h, { dx, dy, far: true });
+    }
     if (h.how === 'size') h.k = clamp(1 + (u * frame.w + v * frame.h) / (frame.w ** 2 + frame.h ** 2), 0.15, 8);
     if (h.how === 'wide') h.shown = this.fitText({ ...h.o, frame: sized(frame, clamp(frame.w + u, h.o.style.size * 2, page.w * 1.5), frame.h) });
     if (h.how === 'turn') {
@@ -914,6 +966,7 @@ export class Editor {
     this.sel.held = null;
     if (held.shown) this.swap(page, things, [held.shown]);
     else if (held.k !== 1 || held.a || held.dx || held.dy) this.swap(page, things, things.map((s) => transformThing(s, held)));
+    else if (held.how === 'move' && this.tool === 'text' && this.sel.wide) return this.type(page, things[0]);
     this.redraw();
   }
 
@@ -927,6 +980,7 @@ export class Editor {
   swap(page, old, fresh) { this.replace(page, old, fresh); this.select(page, fresh); }
 
   addThings(page, things) {
+    things = things.map((s) => (s.locked ? lockText(s, false) : s)); // a copy is there to be moved
     const before = contents(page), add = sheet(page, things);
     Object.assign(page, { strokes: [...before.strokes, ...add.strokes], objects: [...before.objects, ...add.objects] });
     this.commit(page, before);
@@ -938,6 +992,8 @@ export class Editor {
   act(what, arg) {
     if (!this.sel) return;
     const { page, things, ids } = this.sel;
+    if (things[0].locked && !['unlock', 'copy', 'duplicate'].includes(what)) return toast('This text is locked. Unlock it first.');
+    if (what === 'lock' || what === 'unlock') this.swap(page, things, [lockText(things[0], what === 'lock')]);
     if (what === 'copy') {
       this.clip = things;
       const words = things.filter((s) => s.type === 'text').map((s) => s.text).join('\n');
@@ -1012,14 +1068,49 @@ export class Editor {
     const t = this.typing;
     if (!t) return;
     const { frame, style } = t.o, f = this.cam.frames[this.pages.indexOf(t.page)], [x, y] = corners(frame)[0], p = this.cam.toScreen(f.x + x, f.y + y);
+    const mid = this.cam.toScreen(f.x + frame.x + frame.w / 2, f.y + frame.y + frame.h / 2), z = this.cam.z;
+    this.placeBar($('#typebar'), { x: mid.x, y: mid.y, w: frame.w * z + 12, h: frame.h * z + 12, angle: frame.angle });
     Object.assign($('#typing').style, { transform: `translate(${p.x}px, ${p.y}px) rotate(${frame.angle}deg) scale(${this.cam.z})`, width: frame.w + 'px', height: frame.h + 'px', fontFamily: fontFor(style).css, fontSize: style.size + 'px', fontWeight: style.bold ? 700 : 400, textAlign: style.align === 'centre' ? 'center' : style.align, color: style.color });
+  }
+
+  /** The bar over a text box being typed in. Dragging Move takes the box along, and a tap on it gives the box its handles. */
+  buildTypeBar() {
+    const bar = $('#typebar'), grip = el('button'), lock = el('button');
+    let held = null, dragged = false;
+    grip.innerHTML = label('move', 'Move');
+    grip.className = 'grip';
+    lock.innerHTML = label('lock', 'Lock');
+    bar.append(grip, lock);
+    bar.addEventListener('mousedown', (e) => e.preventDefault()); // keeps the keyboard up
+    grip.onpointerdown = (e) => {
+      if (!this.typing || held || (e.pointerType === 'touch' && this.input.palm(e))) return;
+      grip.setPointerCapture(e.pointerId);
+      held = { id: e.pointerId, x: e.clientX, y: e.clientY, frame: this.typing.o.frame };
+      dragged = false;
+    };
+    grip.onpointermove = (e) => {
+      if (held?.id !== e.pointerId || !this.typing) return;
+      const dx = e.clientX - held.x, dy = e.clientY - held.y, { frame: f } = held, z = this.cam.z;
+      if (!dragged && Math.hypot(dx, dy) <= TAP_PX) return;
+      dragged = true;
+      this.retype({ frame: { ...f, x: f.x + dx / z, y: f.y + dy / z, h: this.typing.o.frame.h } });
+    };
+    grip.onpointerup = grip.onpointercancel = (e) => { if (held?.id === e.pointerId) held = null; };
+    const pick = (then) => () => {
+      if (dragged) { dragged = false; return; }
+      const { page, o } = this.typing;
+      this.finishTyping();
+      if (page.objects.includes(o)) { this.select(page, [o]); then?.(); }
+    };
+    grip.onclick = pick();
+    lock.onclick = (e) => { dragged = false; pick(() => this.act('lock'))(e); };
   }
 
   finishTyping() {
     const t = this.typing;
     if (!t) return;
     this.typing = null;
-    $('#typing').hidden = true;
+    $('#typing').hidden = $('#typebar').hidden = true;
     scrollTo(0, 0); // iPadOS may have pushed the app up for its keyboard
     const was = t.before.objects, same = t.page.objects.length === was.length && t.page.objects.every((o, i) => o === was[i]);
     if (t.changed) { if (same) t.page.objects = was; else this.commit(t.page, t.before); }
@@ -1108,12 +1199,17 @@ export class Editor {
     return [(x - q.x) / q.w, (y - q.y) / q.h];
   }
 
-  /** Corners first, then the middle, which slides the window over the picture. */
-  grabCrop(pt) {
+  /** What a point takes hold of in a crop: a corner, 0 to 3, or -1 for the middle, which slides the window over the picture. Null outside it. */
+  cropSpot(pt) {
     const { page, o } = this.crop, f = this.cam.frames[this.pages.indexOf(page)], [u, v] = this.onPicture(pt), [x0, y0, x1, y1] = o.crop;
     const far = corners(o.frame).map(([x, y]) => { const c = this.cam.toScreen(f.x + x, f.y + y); return Math.hypot(c.x - pt.x, c.y - pt.y); }), least = Math.min(...far);
-    if (least > 26 && !(u > x0 && u < x1 && v > y0 && v < y1)) return false;
-    this.crop.grip = { corner: least <= 26 ? far.indexOf(least) : -1, u, v, crop: o.crop };
+    return least <= 26 ? far.indexOf(least) : u > x0 && u < x1 && v > y0 && v < y1 ? -1 : null;
+  }
+
+  grabCrop(pt) {
+    const corner = this.cropSpot(pt), [u, v] = this.onPicture(pt);
+    if (corner === null) return false;
+    this.crop.grip = { corner, u, v, crop: this.crop.o.crop };
     return true;
   }
 
@@ -1285,6 +1381,7 @@ export class Editor {
     $('#addpage').innerHTML = icon('plus');
     $('#insertfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) this.insertPdf(f); };
     $('#picturefile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) this.addPicture(f); };
+    this.buildTypeBar();
     const field = $('#typing');
     field.oninput = () => this.typing && this.retype({ text: field.value.replaceAll('\t', ' ') });
     field.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.finishTyping(); } };
@@ -1319,7 +1416,7 @@ export class Editor {
       this.redraw();
       toast('Second sheet cleared.', 'Undo', () => this.undo());
     };
-    $('#selmenu').innerHTML = `<button data-act="edit" data-for="text">${label('edit', 'Edit')}</button><button data-act="crop" data-for="image">${label('crop', 'Crop')}</button><button data-act="follow" data-for="link">${label('link', 'Open')}</button><button data-act="duplicate">${label('clone', 'Duplicate')}</button><button data-act="copy">${label('copy', 'Copy')}</button><button data-act="link">${label('linkto', 'Link')}</button><button data-act="delete">${label('trash', 'Delete')}</button><span class="inks">${INK.slice(0, 5).map((c, i) => `<button class="ink" data-act="color" data-arg="${c}" style="--c:${c}" aria-label="Make it ${INK_NAMES[i].toLowerCase()}"></button>`).join('')}</span>`;
+    $('#selmenu').innerHTML = `<button data-act="edit" data-for="text">${label('edit', 'Edit')}</button><button data-act="lock" data-for="text">${label('lock', 'Lock')}</button><button data-act="unlock" data-for="text">${label('unlock', 'Unlock')}</button><button data-act="crop" data-for="image">${label('crop', 'Crop')}</button><button data-act="follow" data-for="link">${label('link', 'Open')}</button><button data-act="duplicate">${label('clone', 'Duplicate')}</button><button data-act="copy">${label('copy', 'Copy')}</button><button data-act="link">${label('linkto', 'Link')}</button><button data-act="delete">${label('trash', 'Delete')}</button><span class="inks">${INK.slice(0, 5).map((c, i) => `<button class="ink" data-act="color" data-arg="${c}" style="--c:${c}" aria-label="Make it ${INK_NAMES[i].toLowerCase()}"></button>`).join('')}</span>`;
     $('#selmenu').onclick = (e) => { const b = e.target.closest('button'); if (b) this.act(b.dataset.act, b.dataset.arg); };
     $('#thumbs').onclick = (e) => {
       const b = e.target.closest('button');
@@ -1590,6 +1687,7 @@ export class Editor {
   sync() {
     if (!this.book) return;
     const r = this.root, t = this.tools[this.tool], [all, names] = coloursOf(this.tool);
+    this.point();
     r.dataset.mode = this.mode;
     r.dataset.side = prefs.get('side', 'left');
     if (document.activeElement !== $('#title')) $('#title').value = this.book.title;
@@ -1617,7 +1715,13 @@ export class Editor {
     const marked = !!this.bookmark(page);
     if ($('#markbtn').ariaPressed !== String(marked)) { $('#markbtn').ariaPressed = marked; $('#markbtn').title = $('#markbtn').ariaLabel = marked ? 'Edit this bookmark' : 'Bookmark this page'; }
     this.markRow(i);
-    if (this.root.dataset.tone !== page.tone) this.root.dataset.tone = page.tone; // the open tab takes the colour of its paper
+    const look = `${page.tone} ${this.mode}`;
+    if (this.toned !== look) { // the open tab takes the colour of its paper
+      const t = toneOf(page.tone, this.mode);
+      this.toned = look;
+      this.root.style.setProperty('--sheet', t.sheet);
+      this.root.style.setProperty('--on-sheet', t.dark ? '#fff' : '#13243f');
+    }
     if (this.mode === 'notes' || !page?.strokes) return;
     const second = [...page.strokes, ...page.objects].some((s) => s.layer === 1);
     $('#hint').textContent = this.mode === 'memory'
@@ -1630,7 +1734,7 @@ export class Editor {
     if (this.root.hidden || e.target.matches?.('input,textarea') || document.querySelector('dialog[open]')) return;
     const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
     const run = (fn) => { e.preventDefault(); fn(); };
-    if (e.code === 'Space') { this.input.space = true; if (!e.target.matches?.('button')) e.preventDefault(); return; }
+    if (e.code === 'Space') { this.input.space = true; this.point(); if (!e.target.matches?.('button')) e.preventDefault(); return; }
     if (mod && k === 'z') return run(() => (e.shiftKey ? this.redo() : this.undo()));
     if (mod && k === 'y') return run(() => this.redo());
     if (mod && k === 'c' && this.sel) return run(() => this.act('copy'));

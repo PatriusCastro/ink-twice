@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { makeStroke, outline } from '../app/js/core/ink.js';
-import { PAPERS, SCHEMA, newNotebook, newPage, pdfPage } from '../app/js/core/model.js';
-import { drawPaper } from '../app/js/core/render.js';
+import { COLUMNS, PAPERS, SCHEMA, isPaper, isTone, newNotebook, newPage, paperName, pdfPage, readPaper } from '../app/js/core/model.js';
+import { drawPaper, toneOf } from '../app/js/core/render.js';
 import { PdfPath, inkTo, pageMatrix, visibleBox } from '../app/js/core/pdf-path.js';
 import { fromBackup, makeBackup, readBackup } from '../app/js/data/backup.js';
 import { exportPdf } from '../app/js/data/export.js';
@@ -26,6 +26,44 @@ test('every paper stays on its page, at any size, and no two look the same', () 
       if (w === 595) { assert.ok(!seen.has(ops), `${paper} looks like ${seen.get(ops)}`); seen.set(ops, paper); }
     }
   }
+});
+
+test('columns are the plain paper with lines added, on a line of the grid where there is one', () => {
+  const draw = (paper) => { const pen = new PdfPath(); drawPaper(pen, { w: 595, h: 842, paper, tone: 'white' }); return pen.out.join('\n'); };
+  assert.deepEqual([COLUMNS.columns, COLUMNS.thirds, COLUMNS['dots-3']], [{ plain: 'ruled', n: 2 }, { plain: 'ruled', n: 3 }, { plain: 'dots', n: 3 }]); // the first two are in notebooks already
+  for (const [paper, { plain, n }] of Object.entries(COLUMNS)) {
+    assert.ok(draw(paper).startsWith(draw(plain)), paper);
+    const added = [...draw(paper).slice(draw(plain).length).matchAll(/^(-?[\d.]+) (-?[\d.]+) m$/gm)].map((m) => +m[1]);
+    assert.equal(added.length, n - 1, paper);
+    assert.ok([...draw(paper).slice(draw(plain).length).matchAll(/^-?[\d.]+ (-?[\d.]+) [ml]$/gm)].every((m, i) => +m[1] === (i % 2 ? 842 : 0)), `${paper} runs from edge to edge`);
+    if (plain === 'grid' || plain === 'dots') assert.ok(added.every((x) => x % 18 === 0), `${paper}: ${added}`);
+  }
+});
+
+test('column lines may have a colour and width of their own, and nothing odd gets through', () => {
+  for (const look of [{ plain: 'grid', n: 2, color: '#d4145a', width: 2.5 }, { plain: 'ruled', n: 3, color: undefined, width: 6 }, { plain: 'dots', n: 2, color: '#15171f', width: 1 }, { plain: 'blank', n: 1, color: undefined, width: 1 }]) {
+    assert.deepEqual(readPaper(paperName(look)), look);
+    assert.ok(isPaper(paperName(look)));
+  }
+  assert.equal(paperName({ plain: 'grid', n: 2, width: 1 }), 'grid-2', 'the usual look needs no more than the name');
+  assert.ok(PAPERS.every(isPaper));
+  for (const v of ['grid-2/red/2', 'grid-2/#d4145a/9', 'grid-2/#d4145a/0', 'grid-2/#D4145A/2x', 'grid/#d4145a/2', 'week/#d4145a/2', 'grid-4', 'toString//1', 'constructor', '', null, 5, ['grid']]) assert.ok(!isPaper(v), String(v));
+  const pen = new PdfPath();
+  drawPaper(pen, { w: 595, h: 842, paper: 'grid-2/#ff0000/2.5', tone: 'night' });
+  assert.match(pen.out.join('\n'), /1 0 0 RG 2\.5 w\n306 0 m\n306 842 l/);
+});
+
+test('a page colour of your own keeps its lines easy to see and not too strong, light or dark', () => {
+  const light = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const sheet of ['#ffffff', '#fbf1de', '#e0f3e4', '#15171f', '#000000', '#ff0000', '#0000ff', '#808080', '#767676', '#00ff00', '#7a5230']) {
+    const t = toneOf(sheet), c = contrast(t.sheet, t.line);
+    assert.ok(isTone(t.line) && isTone(t.margin), sheet);
+    assert.ok(c > 1.12 && c < 3, `${sheet}: ${c}`);
+    assert.ok(contrast(sheet, t.dark ? '#ffffff' : '#13243f') >= 3.3, `the words on its tab, ${sheet}`);
+  }
+  assert.ok(toneOf('#15171f', 'memory').dark && !toneOf('#fbf1de', 'memory').dark);
+  for (const v of ['red', '#fff', '#FFFFFF', '#ffffff0', 'constructor', '', null, 7]) assert.ok(!isTone(v), String(v));
 });
 
 // ---------- storage
@@ -160,7 +198,7 @@ test('ink is written as lines: one for an even pen, several for a pressure pen, 
 test('a filled outline is one path, with discs and quads turning the same way', () => {
   const pen = new PdfPath();
   outline(stroke([0, 0, 0.5, 30, 0, 0.5, 2, 1, 0.5]), pen);
-  const shapes = pen.path.join('\n').split('h').map((s) => s.trim()).filter(Boolean).map((s) => s.split('\n').map((l) => l.split(' ').slice(0, -1).map(Number).slice(-2)));
+  const shapes = pen.path.join('\n').split(/\n(?=\S+ \S+ m$)/m).map((s) => s.trim()).filter(Boolean).map((s) => s.split('\n').map((l) => l.split(' ').slice(0, -1).map(Number).slice(-2)));
   const area = (p) => p.reduce((a, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * y; }, 0);
   assert.ok(shapes.length > 20 && shapes.every((s) => area(s) > 0));
   pen.fillStyle = '#ff8000'; pen.globalAlpha = 0.34; pen.fill();

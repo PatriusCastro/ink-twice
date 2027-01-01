@@ -46,7 +46,7 @@
         model.js            records, undo history, diff
         geometry.js         maths
         pdf-path.js         a stand-in for a 2D context that writes PDF operators
-      vendor/               PDF.js 6.5.438 (legacy build) and pdf-lib 1.17.1, and the Kalam font, unchanged
+      vendor/               PDF.js 6.5.438 (legacy build) and pdf-lib 1.17.1, and the Gabarito and Kalam fonts, unchanged
       sw.js                 offline cache
     server/                 may import app/js/core. Needs npm install, see its README
       app.js                every route: accounts, sync, files, share links, and the app itself
@@ -164,15 +164,25 @@ Add to this list; do not rewrite history.
 
 **D43. D42 was wrong about the cause.** The late start came from the simulated microphone in the tests, which is made with Web Audio and takes up to a second to wake. With Chrome's own test microphone every recording begins at once, also the first one and after a rest, and about 50 ms is missing in all. So no words are lost at the start, and nothing needs warming up. The clock still follows the start event, as a guard for a microphone that delivers late, such as a Bluetooth one may. That case is not tested. When testing with a Web Audio microphone, let it run for two seconds first.
 
+**D44. The app's own font comes with it.** Gabarito used to load from Google at every start, and nothing was drawn until that answered. The offline cache never kept it. With a server that hung for 6 seconds, the first paint took 6.1 seconds. Now it takes 0.1. The app asks nothing of any other site.
+
+**D45. Late frames decide when paper is too full to redraw while it moves.** Timing the drawing calls missed it, because the work happens later, on the graphics side. So full pages were redrawn on every frame of a pan or zoom. `Pace` in `core/camera.js` watches the frames, and after three late ones in a row such pages move as bitmaps. It learns for each visit, on each device. Drawing bends as wedges instead of discs was tried too. It saved 12 to 20%, which is not worth a change to how ink looks.
+
+**D46. No `closePath()` in outlines.** A fill closes its pieces anyway, and Chrome measures the whole path at every call, so a long stroke cost far more than it should. Every pixel stays the same. WebKit gains little.
+
+**D47. WebKit on Windows is no guide to storage speed.** There every record written takes one clock tick of 15.6 ms, in an empty database too. So 60 pages take a second there, and 4 ms in Chrome. Judge that on an iPad.
+
+**D48. Column lines are part of the paper's name.** A paper is one word, such as `grid-2`, or `grid-2/#d4145a/2.5` when its lines have a colour and width of their own. A field beside it would need care in some fifteen places: storage, sync, merging, backup, undo, new pages and the viewer. Forgetting one would lose the choice. `readPaper()` and `isPaper()` in `core/model.js` are the only code that knows the form.
+
 ## Budgets
 
 | What | Target |
 |---|---|
 | Work per pen event | under 2 ms |
 | Frame while writing | under 8 ms, whatever is already on the page |
-| Full redraw, 1,500 strokes | under 16 ms on a recent iPad. Above 13 ms, panning switches to page bitmaps |
+| Full redraw, 1,500 strokes | under 16 ms on a recent iPad. Above 13 ms, or after late frames, panning switches to page bitmaps, see D45 |
 | Cold start to first tap | under 1 s from the Home Screen |
-| App size | under 300 KB, not counting `vendor/`. **Missed: 421 KB, 133 KB as sent when compressed** |
+| App size | under 300 KB, not counting `vendor/`. **Missed: 442 KB, 140 KB as sent when compressed** |
 | PDF bitmaps | 96 MB in all, 20 MB for one whole page |
 | Picture bitmaps | 64 MB in all |
 | Sound | about 30 to 45 MB an hour |

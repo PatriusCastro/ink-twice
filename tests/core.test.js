@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Camera } from '../app/js/core/camera.js';
+import { Camera, Pace } from '../app/js/core/camera.js';
 import { inPolygon, segmentSegment } from '../app/js/core/geometry.js';
 import { FEEL, Ribbon, StrokeBuilder, makeStroke, outline, transformStroke } from '../app/js/core/ink.js';
 import { History, diff, newNotebook } from '../app/js/core/model.js';
@@ -14,8 +14,8 @@ const line = (x0, x1, y = 0, step = 5) => { const p = []; for (let x = x0; x <= 
 /** Records the polygons an outline draws, to check winding without a canvas. */
 class Recorder {
   polys = []; arcs = 0;
-  moveTo(x, y) { this.cur = [x, y]; } lineTo(x, y) { this.cur.push(x, y); }
-  arc() { this.arcs++; this.cur = null; } closePath() { if (this.cur) this.polys.push(this.cur); }
+  moveTo(x, y) { if (this.cur?.length > 2) this.polys.push(this.cur); this.cur = [x, y]; } lineTo(x, y) { this.cur.push(x, y); } // a fill closes each piece
+  arc() { this.arcs++; this.cur = null; }
 }
 const area = (p) => { let a = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; a += p[i] * p[j + 1] - p[j] * p[i + 1]; } return a; };
 
@@ -54,6 +54,18 @@ test('tip does not disturb the settled ribbon', () => {
   assert.equal(path.polys.length, n);
   assert.equal(b.ribbon.mid, mid);
   assert.ok(b.ribbon instanceof Ribbon);
+});
+
+test('three late frames in a row show how much ink is too much, and one is an accident', () => {
+  const p = new Pace(), run = (from, gaps, strokes) => gaps.reduce((t, g) => { p.frame(t + g, strokes); return t + g; }, from);
+  let t = run(5000, [16, 90, 16, 16, 80, 80, 16, 2000, 40, 16], 800);
+  assert.ok(!p.tooMuch(800), 'hiccups and a resting finger');
+  t = run(t, [16, 60, 60, 60], 20);
+  assert.ok(!p.tooMuch(20), 'so little ink cannot be the reason');
+  t = run(t, [16, 60, 60, 60], 800);
+  assert.ok(p.tooMuch(800) && p.tooMuch(900) && !p.tooMuch(700));
+  run(t, [16, 60, 60, 60], 400);
+  assert.ok(p.tooMuch(400) && p.tooMuch(800) && !p.tooMuch(300), 'it learns downwards only');
 });
 
 test('crossing segments touch', () => assert.equal(segmentSegment(0, 0, 10, 10, 0, 10, 10, 0), 0));
