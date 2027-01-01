@@ -8,6 +8,8 @@
 // another always wins over it. Equal clocks are settled by device id. Undoing a deletion
 // is a later change like any other, so it wins, and ink keeps its id.
 
+import { savedOutline } from './model.js';
+
 /** What a notebook's ops add up to. fields: 'target field' to [clock, device, value]. pages: page id to a map of id to [clock, device, rank, thing], where a null thing was deleted. */
 export const newState = () => ({ fields: new Map(), pages: new Map() });
 
@@ -147,7 +149,7 @@ export function bookOf(state, id) {
   const v = (f, d) => valueOf(state, id, f) ?? d, pageIds = pageIdsOf(state), at = v('deletedAt');
   return {
     id, title: v('title', 'Untitled'), binding: v('binding', 'carbon'), picture: v('picture', 'page'), size: v('size', 'a4'), paper: v('paper', 'ruled'), tone: v('tone', 'white'), tags: v('tags', []), favourite: v('favourite', false), created: v('created', 0),
-    pageIds, deletedAt: at ?? undefined, outline: pageIds.flatMap((pageId) => (valueOf(state, pageId, 'outline') ?? []).map((e) => ({ ...e, pageId }))),
+    pageIds, deletedAt: at ?? undefined, outline: savedOutline([...state.fields].flatMap(([key, [, , list]]) => (key.endsWith(' outline') ? list.map((e) => ({ ...e, pageId: key.slice(0, -8) })) : [])), pageIds),
   };
 }
 

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { savedOutline } from '../app/js/core/model.js';
 import { bookFacts, bookOf, catchBook, catchPage, compact, contentsOf, factChange, inkChange, listChange, merge, newState, pageFacts, ranks, replay, valueOf } from '../app/js/core/sync.js';
 
 // A small seeded generator, so that a failure can be repeated. Set SEED to run one seed again.
@@ -135,6 +136,24 @@ test('signing in again does not bring back what was deleted elsewhere', () => {
   const ranks2 = { p1: 1, p2: null };
   assert.deepEqual(listChange((id) => ranks2[id], null, ['p1', 'p2', 'p3']), { ranked: [['p3', 2]], gone: [] });
   assert.deepEqual(listChange((id) => ranks2[id], ['p1'], ['p1', 'p2']), { ranked: [['p2', 2]], gone: [] }); // but undo may
+});
+
+test('two devices save the same outline, and a deleted page keeps its bookmark for when it comes back', () => {
+  const e = (pageId, title, level = 0) => ({ title, level, pageId }), state = newState(); let clock = 0;
+  const set = (target, field, value) => merge(state, { device: 'd', clock: ++clock, kind: 'set', target, field, value });
+  for (const [id, n] of [['p2', 1], ['p1', 2], ['p3', 3], ['p9', 4]]) set(id, 'rank', n);
+  set('p3', 'outline', [{ title: 'C', level: 1 }, { title: 'a', level: 0 }]); set('p9', 'outline', [{ title: 'Z', level: 0 }]); set('p1', 'outline', [{ title: 'A', level: 0 }]); set('p2', 'outline', [{ title: 'B', level: 0 }]);
+  const written = [{ pageId: 'p3', title: 'C', level: 1 }, e('p9', 'Z'), e('p1', 'A'), { level: 0, pageId: 'p3', title: 'a' }, e('p2', 'B')]; // in the order they were made here
+  for (const gone of [[], ['p1', 'p2']]) {
+    for (const p of gone) set(p, 'rank', null);
+    const book = bookOf(state, 'n1');
+    assert.equal(JSON.stringify(savedOutline(written, book.pageIds)), JSON.stringify(book.outline));
+    assert.equal(book.outline.length, 5);
+  }
+  set('p2', 'rank', 1);
+  const back = bookOf(state, 'n1');
+  assert.deepEqual(back.outline.map((x) => x.title), ['B', 'C', 'a', 'Z', 'A']);
+  assert.deepEqual(factChange(bookFacts(back).filter(([, f]) => f === 'outline'), bookFacts({ ...back, outline: savedOutline(written, back.pageIds) }).filter(([, f]) => f === 'outline')), [], 'so nobody is told that a bookmark went');
 });
 
 test('a notebook survives the trip through ops', () => {

@@ -32,7 +32,7 @@ type Notebook = {
   tags: string[];        // at most 20, 40 letters each, unique whatever their case
   favourite: boolean;
   deletedAt?: number;    // in the bin since then. Deleted for good 30 days later, when the app starts
-  outline: { title: string; pageId: string; level: 0 | 1 | 2 | 3 | 4 }[]; // 0 is a bookmark, 1 to 4 are headings. A blank title shows as "Page N"
+  outline: { title: string; pageId: string; level: 0 | 1 | 2 | 3 | 4 }[]; // 0 is a bookmark, 1 to 4 are headings. A blank title shows as "Page N". Saved in page order by savedOutline(), those of deleted pages last
 };
 
 type Folder = { id: string /* "d..." */; name: string };
@@ -146,7 +146,7 @@ On the server each op has a number that rises within its notebook. A device asks
 | { type: 'paper'; page: Page; before: { paper?, tone?, w?, h? }; after: the same fields }
 ```
 
-The outline is not in undo. Its own message offers Undo. Entries for deleted pages are hidden, come back with the page, and go for good when the notebook closes.
+The outline is not in undo. Its own message offers Undo. Entries for deleted pages are hidden, and come back with the page. They stay in the record, since another device may still bring that page back.
 
 One gesture makes one entry. History lasts while the notebook is open and is not saved.
 

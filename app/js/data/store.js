@@ -1,5 +1,5 @@
 // Local-first storage. IndexedDB when the browser allows it, memory otherwise.
-import { inkVersion, upgradeBook, upgradePage } from '../core/model.js';
+import { inkVersion, savedOutline, upgradeBook, upgradePage } from '../core/model.js';
 
 const NAME = 'ink-twice', VERSION = 6;
 let dbp = null;
@@ -233,7 +233,7 @@ export async function save({ notebooks = [], pages = [], meta = [], files = [], 
     const next = given.map((r) => (revOf(r) ?? r.rev ?? 0) + 1), now = new Map(given.map((r, i) => [r.id, next[i]]));
     given.forEach((r, i) => { const k = tracks.get(home(r)); if (r.notebookId) { k.pages[r.id] = next[i]; k.todo.push(r.id); } else k.rev = next[i]; });
     for (const k of tracks.values()) s('tracks').put({ ...k, todo: [...new Set(k.todo)] });
-    const rows = { notebooks: notebooks.map((b) => ({ ...b, rev: now.get(b.id) })), pages: pages.map((p) => ({ ...p, rev: now.get(p.id) })), meta, files, texts, folders, readings, recordings, chunks };
+    const rows = { notebooks: notebooks.map((b) => ({ ...b, ...(b.outline && { outline: savedOutline(b.outline, b.pageIds) }), rev: now.get(b.id) })), pages: pages.map((p) => ({ ...p, rev: now.get(p.id) })), meta, files, texts, folders, readings, recordings, chunks };
     for (const [name, list] of Object.entries(rows)) list.forEach((r) => s(name).put(r));
     for (const id of dropPages) {
       const k = await rq(s('marks').get(id));

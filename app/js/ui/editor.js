@@ -152,7 +152,7 @@ export class Editor {
     await this.sound.close();
     const at = this.cam.current();
     if (at !== this.book.lastPage) { this.book.lastPage = at; this.bookDirty = true; }
-    if (this.trash.size) { this.book.outline = this.book.outline.filter((e) => !this.trash.has(e.pageId)); this.bookDirty = true; } // nothing can bring those pages back now
+
     await this.flush();
     if (this.trash.size) await store.save({ dropPages: [...this.trash] }).catch(() => {});
     this.togglePanel(false);
@@ -240,7 +240,7 @@ export class Editor {
         moved ||= lookOf(page) !== old;
         page.rev = rec.rev;
         page.base = baseOf(rec);
-      } else if (page.w !== rec.w || page.h !== rec.h) { Object.assign(page, { w: rec.w, h: rec.h }); moved = true; }
+      } else { const old = lookOf(page); Object.assign(page, { w: rec.w, h: rec.h, paper: rec.paper, tone: rec.tone }); moved ||= lookOf(page) !== old; }
     }
     const pages = next.pageIds.map((id) => known.get(id) ?? layout.get(id)).filter(Boolean);
     if (pages.map((p) => p.id).join() !== before.map((p) => p.id).join()) {
@@ -276,7 +276,7 @@ export class Editor {
     if (!this.loading.has(page)) {
       this.loading.set(page, store.getPage(page.id).then((rec) => {
         if (!rec || page.strokes) return;
-        Object.assign(page, { ...rec, ...page, ...contents(rec), rev: rec.rev, base: baseOf(rec) }); // what is already in memory is newer
+        Object.assign(page, rec, contents(rec), { base: baseOf(rec) }); // storage is right about all of it: a page with unsaved changes is never let go of
         this.redraw(this.moving);
       }).catch(() => toast('This page could not be opened. Close the notebook and open it again.')).finally(() => this.loading.delete(page)));
     }

@@ -48,6 +48,15 @@ export function cleanTags(list) {
   return [...out.values()].slice(0, 20);
 }
 
+/**
+ * An outline as every device saves it, so that they save the same: in page order. Entries of deleted pages stay, at the end.
+ * Without them, undoing the deletion would look like a page whose bookmark was removed.
+ */
+export function savedOutline(outline, pageIds) {
+  const at = new Map(pageIds.map((id, i) => [id, i])), place = (e) => at.get(e.pageId) ?? Infinity;
+  return outline.map(({ title, level, pageId }) => ({ title, level, pageId })).sort((a, b) => (place(a) === place(b) ? (a.pageId < b.pageId ? -1 : a.pageId > b.pageId ? 1 : 0) : place(a) - place(b)));
+}
+
 /** The outline in page order, as [{ entry, i }]. Entries of pages that are gone are left out, not removed: undo may bring the page back. */
 export function listOutline(outline, pages) {
   const at = new Map(pages.map((p, i) => [p.id, i]));
