@@ -32,6 +32,7 @@ A web search on 1 January 2027 showed no handwriting app with this name. That is
 | Bookmark | A ribbon on a page, with a name if you like |
 | Outline | A notebook's bookmarks and its PDF's headings, in page order |
 | Link | An arrow on the page that leads to another page or a web address |
+| Recording | Sound tied to the ink written while it ran |
 | Tape | A strip that hides what is under it until you tap it |
 
 ## What people expect, and where we put it
@@ -47,7 +48,7 @@ The left column is the public feature list on goodnotes.com plus the basics of t
 | Text boxes, pictures, shapes, tape | 3, built |
 | Folders, tags, favourites, bin, bookmarks, outline, links, search in titles, typed text and PDFs | 4, built |
 | Search in handwriting | 4, ready for an engine. None chosen |
-| Audio recording tied to the ink | 5 |
+| Audio recording tied to the ink | 5, built |
 | Accounts, sync between devices, share links | 6 |
 | Live collaboration, whiteboards, typed documents | 7 |
 | AI help: summaries, questions, recall marking, review schedule | 8 |

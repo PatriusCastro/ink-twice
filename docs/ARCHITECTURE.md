@@ -11,6 +11,7 @@
         find.js             search results, and the marks on what was found
         backdrop.js         PDF pages as bitmaps, within a byte budget
         pictures.js         takes pictures in, and keeps them as bitmaps within a byte budget
+        sound.js            recording, the player, and which ink the sound has reached
         ruler.js            the ruler on screen, and the edge ink follows
         files.js            the progress dialog, and handing over finished files
         art.js              cover pictures and the pens in the tray, as SVG
@@ -24,6 +25,7 @@
         pdf.js              reads PDFs, through PDF.js
         export.js           writes PDFs, through pdf-lib
         search.js           gathers every readable word into the search index
+        sound.js            recordings in pieces, joined when they end or after a crash
         recognise.js        where a handwriting engine will plug in. None does yet
         seed.js             sample notebooks drawn as real strokes
       js/core/              imports only core
@@ -33,6 +35,7 @@
         objects.js          text boxes, pictures, shapes, tape and links: making, moving, hit tests
         shapes.js           turns a rough stroke into a clean shape, or declines
         text.js             where lines break
+        sound.js            ties clock time to time in a recording, across pauses
         search.js           loose matching, ranking, and finding the words on a page
         camera.js           page layout, pan, zoom
         model.js            records, undo history, diff
@@ -102,6 +105,16 @@ Add to this list; do not rewrite history.
 
 **D23. Folders have no order of their own.** They sort by name. The plan's `order` field would need a way to drag folders about, which nobody has asked for.
 
+**D24. Sound is saved in pieces, then joined.** A piece goes to storage every two seconds, with the recording's times as they are then. At the end the pieces become one file. If the app dies, the next start joins what is there. A browser lock keeps a second tab from joining a recording that still runs.
+
+**D25. MP4 first, WebM second.** Every iPad plays AAC in MP4, whoever recorded it. Chrome's MP4 also says how long it is and plays when cut short, which its WebM does not.
+
+**D26. The sound decides how long it is.** Two clocks drift, and a pause takes a moment to bite. So when a recording is opened, its times are stretched to fit the real length of the sound. A large difference means the end is missing, and then only the end is cut. Nothing corrected is saved. The clock starts when the app calls `start()` or `resume()`, not at the browser's event. Measured in Chrome: the sound begins within 15 ms of the call, while the event waits for a busy page, and each late event would add up.
+
+**D27. Losing the microphone ends the recording, out loud.** In a Home Screen app, WebKit has stopped the microphone when the app leaves the screen. ([WebKit bug 236509](https://bugs.webkit.org/show_bug.cgi?id=236509)) The app cannot prevent that. It keeps the screen awake, notices when sound stops coming for ten seconds, saves, and asks whether to record again. A call that only borrows the microphone pauses instead.
+
+**D28. A stored file is always its own copy.** Found in Phase 5: WebKit on Windows, given a slice of a picked file to store, kept the whole file. A PDF restored from a backup became the entire backup. `fileRecord()` now copies the bytes first. Never store a slice.
+
 ## Budgets
 
 | What | Target |
@@ -113,6 +126,7 @@ Add to this list; do not rewrite history.
 | App size | under 300 KB, not counting `vendor/` |
 | PDF bitmaps | 96 MB in all, 20 MB for one whole page |
 | Picture bitmaps | 64 MB in all |
+| Sound | about 30 to 45 MB an hour |
 | Search results after a key | under 200 ms with 200 notebooks |
 | Covers on the shelf | only those near the screen. 13 MB for 200 notebooks |
 

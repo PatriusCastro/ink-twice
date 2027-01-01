@@ -1,15 +1,16 @@
-// Files that pages point to: PDFs and pictures, and turning a PDF into pages.
+// Files that pages and recordings point to, and turning a PDF into pages.
 import { newId } from '../core/ink.js';
 import { pdfPage } from '../core/model.js';
 import { openPdf } from './pdf.js';
 import * as store from './store.js';
 
-/** A record for these bytes, reusing the stored one if this file was added before. kind is 'pdf' or 'image'. */
+/** A record for these bytes, reusing the stored one if this file was added before. kind is 'pdf', 'image' or 'audio'. */
 export async function fileRecord(blob, name, kind, type) {
-  const bytes = blob.slice(0, blob.size, type);
+  // Its own copy, never a slice: WebKit can store the whole file a slice was cut from, and a restored PDF would become the entire backup.
+  const buffer = await blob.arrayBuffer(), bytes = new Blob([buffer], { type });
   // shortcut: crypto.subtle is missing on plain http, so over Wi-Fi a file goes unhashed and is never shared. Phase 6 must hash those.
   const sha256 = globalThis.crypto?.subtle
-    ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', await bytes.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('') : '';
+    ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))].map((b) => b.toString(16).padStart(2, '0')).join('') : '';
   return (sha256 && await store.fileBySha(sha256)) || { id: newId('f'), kind, name: String(name).slice(0, 200), type, bytes, sha256 };
 }
 export const pdfFile = (blob, name) => fileRecord(blob, name, 'pdf', 'application/pdf');

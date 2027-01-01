@@ -9,7 +9,7 @@ Nine phases. Each one ends with something usable and can be given to a coding ag
 | 2. PDFs | Import, annotate, export. **Built** | 1 |
 | 3. Objects | Text, pictures, shapes, tape. **Built** | 1 |
 | 4. Find | Folders, tags, outline, search. **Built**, without handwriting | 2, 3 |
-| 5. Sound | Recording tied to ink | 1 |
+| 5. Sound | Recording tied to ink. **Built** | 1 |
 | 6. Sync | Accounts, devices, share links | 2, 3, 4 |
 | 7. Together | Live editing, whiteboards, typed documents | 6 |
 | 8. Study | Review schedule, AI marking, summaries | 4, and 6 for AI |
@@ -203,7 +203,9 @@ interface Recogniser { id: string; private: boolean; read(page: Page): Promise<{
 
 ---
 
-## Phase 5. Sound
+## Phase 5. Sound (built)
+
+**Known limits.** Not yet tested on a physical iPad. The app must stay on the screen while it records, see D27. Leaving the notebook ends the recording and saves it. Only ink is tied to sound: typed text, shapes and pictures have no time of their own. While playing, the page does not turn by itself. The app is now about 336 KB, over its 300 KB target. The plan below is as written before building. Where the result differs, see D24 to D28 in `ARCHITECTURE.md`.
 
 **Goal.** Record a lecture while writing. Later, tap a word and hear what was being said.
 

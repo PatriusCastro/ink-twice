@@ -19,6 +19,7 @@ import { icon, label } from './icons.js';
 import { Pictures, picturesFor, takePicture, textPicture } from './pictures.js';
 import { openWeb, prefs } from './platform.js';
 import { Ruler } from './ruler.js';
+import { Sound } from './sound.js';
 import { $, ask, el, item, menu, paperPicker, toast } from './kit.js';
 
 const INK = ['#1d2b6b', '#15171f', '#d4145a', '#0f7a5a', '#d93a1f', '#2f86d6', '#8a4b1f', '#f4f6ff'];
@@ -76,6 +77,10 @@ export class Editor {
     this.backdrop = new Backdrop({ ready: () => { this.redraw(this.moving); this.drawPagesPanel(); }, busy: () => !!this.stroke, failed: (e) => toast(e.message) });
     this.pics = new Pictures({ ready: () => this.redraw(this.moving), busy: () => !!this.stroke });
     this.ruler = new Ruler((e) => this.input.palm(e));
+    this.sound = new Sound({
+      busy: () => !!this.stroke, changed: () => this.touch(),
+      moved: (from, to) => { if (this.book && (from === null || this.cam.visible().some((i) => this.sound.reaches(this.pages[i].strokes ?? [], from, to)))) this.redraw(this.moving); },
+    });
     this.trail = [];
     this.clip = null;
     this.input = new Input(this.live, {
@@ -122,7 +127,7 @@ export class Editor {
     this.marks = at?.boxes?.length && i >= 0 ? { page: this.pages[i], boxes: at.boxes } : null;
     this.cam.showPage(i >= 0 ? i : Math.min(book.lastPage ?? 0, this.pages.length - 1));
     if (this.marks) this.reveal(i, at.boxes[0]);
-    await Promise.all(this.around(1).map((p) => this.load(p)));
+    await Promise.all([...this.around(1).map((p) => this.load(p)), this.sound.open(book)]);
     this.sync();
     this.redraw();
   }
@@ -137,6 +142,7 @@ export class Editor {
 
   async close() {
     this.deselect();
+    await this.sound.close();
     const at = this.cam.current();
     if (at !== this.book.lastPage) { this.book.lastPage = at; this.bookDirty = true; }
     if (this.trash.size) { this.book.outline = this.book.outline.filter((e) => !this.trash.has(e.pageId)); this.bookDirty = true; } // nothing can bring those pages back now
@@ -277,7 +283,7 @@ export class Editor {
       drawPaper(ctx, page, this.mode);
       if (showsPdf(page, this.mode)) this.backdrop.draw(ctx, page);
       const a = this.cam.toWorld(0, 0), b = this.cam.toWorld(this.cam.vw, this.cam.vh);
-      drawInk(ctx, page, { mode: this.mode, hide: this.hidden(i), view: [a.x - f.x, a.y - f.y, b.x - f.x, b.y - f.y], pics: this.pics.of });
+      drawInk(ctx, page, { mode: this.mode, hide: this.hidden(i), view: [a.x - f.x, a.y - f.y, b.x - f.x, b.y - f.y], pics: this.pics.of, pale: this.sound.pale });
       ctx.restore();
     }
     if (!cheap) this.cost = performance.now() - t0;
@@ -285,10 +291,10 @@ export class Editor {
 
   /** A small bitmap of the page, used only while the paper moves on heavy pages. */
   proxy(page) {
-    const pdf = this.backdrop.picture(page);
+    const pdf = this.backdrop.picture(page), { pale, offset } = this.sound, heard = pale && offset;
     let p = this.proxies.get(page.id);
-    if (!p || p.ink !== page.strokes || p.objects !== page.objects || p.pics !== this.pics.rev || p.mode !== this.mode || p.paper !== page.paper + page.tone || (pdf && p.pdf !== pdf)) {
-      p = { ink: page.strokes, objects: page.objects, pics: this.pics.rev, mode: this.mode, paper: page.paper + page.tone, pdf, canvas: pageToCanvas(page, 900, this.mode, p?.canvas, pdf, this.pics.of) };
+    if (!p || p.ink !== page.strokes || p.objects !== page.objects || p.pics !== this.pics.rev || p.heard !== heard || p.mode !== this.mode || p.paper !== page.paper + page.tone || (pdf && p.pdf !== pdf)) {
+      p = { ink: page.strokes, objects: page.objects, pics: this.pics.rev, heard, mode: this.mode, paper: page.paper + page.tone, pdf, canvas: pageToCanvas(page, 900, this.mode, p?.canvas, pdf, this.pics.of, pale) };
       this.proxies.delete(page.id);
       this.proxies.set(page.id, p);
       if (this.proxies.size > 5) { const [id, old] = this.proxies.entries().next().value; old.canvas.width = old.canvas.height = 0; this.proxies.delete(id); }
@@ -476,6 +482,7 @@ export class Editor {
     const tap = s.from && !s.far && s.at.t - s.from.t < TAP_MS;
     const link = tap && s.page && !['lasso', 'erase'].includes(s.kind) && this.topAt(s.page, s.x0, s.y0, ['link']);
     if (link && (s.kind !== 'ink' || s.from.t - (this.inkAt ?? -Infinity) > 1500)) { this.paintLive(); return this.follow(s.page, link); } // straight after other ink, a tap is the dot of an i
+    if (tap && s.page && this.sound.on && !['lasso', 'erase'].includes(s.kind) && (s.kind !== 'ink' || s.from.t - (this.inkAt ?? -Infinity) > 1500) && this.hear(s.page, s.x0, s.y0, 4)) return this.paintLive();
     if (s.kind === 'laser') {
       this.trail.push(null); // the next trail does not join this one
     } else if (s.kind === 'ink') {
@@ -541,6 +548,12 @@ export class Editor {
     return null;
   }
 
+  /** With the player open, a tap on ink plays what was said when it was written. near is in CSS pixels. */
+  hear(page, x, y, near) {
+    const st = page.strokes.findLast((q) => q.layer === this.layer && touches(q, x, y, x, y, near / this.cam.z));
+    return !!st && this.sound.hear(st);
+  }
+
   toggleTape(page, o) { this.replace(page, [o], [makeObject({ ...o, open: !o.open })]); this.redraw(); }
 
   /** With the text tool. The tap that ends one text box does not start another. */
@@ -560,7 +573,7 @@ export class Editor {
     if (link) return this.follow(page, link);
     if (this.tool === 'text') return this.tapText(page, q.x, q.y, typed);
     const o = this.topAt(page, q.x, q.y, ['tape']);
-    if (o) this.toggleTape(page, o);
+    if (o) this.toggleTape(page, o); else if (this.sound.on) this.hear(page, q.x, q.y, 14); // a finger is wide, and a word is mostly gaps
   }
 
   // ---------- links
@@ -1281,10 +1294,11 @@ export class Editor {
     if (navigator.clipboard?.read && this.mode !== 'compare') list.append(item('paste', 'Paste a picture', () => this.pastePicture()));
     list.append(
       item('mark', this.bookmark(page) ? 'Edit this bookmark' : 'Bookmark this page', () => this.markPage(at)),
+      item('mic', 'Recordings', () => this.sound.menu(at)),
       item('pdf', 'Insert PDF pages here', () => $('#insertfile').click()),
       item('pdfout', 'Export as PDF', () => this.askExport()),
       item('picture', 'Save page as picture', () => this.savePicture(page)),
-      item('backup', 'Back up this notebook', async () => { await this.flush(); this.onBackup(this.book); }));
+      item('backup', 'Back up this notebook', async () => { if (this.sound.tape) return toast('Stop recording first, so that the backup has it.'); await this.flush(); this.onBackup(this.book); }));
     box.append(list);
     box.append(
       choice('One finger', [['auto', 'Auto'], ['draw', 'Writes'], ['move', 'Moves page']], prefs.get('finger', 'auto'), (v) => prefs.set('finger', v)),

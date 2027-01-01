@@ -1,6 +1,6 @@
 # iPad hand test
 
-Automated tests use a simulated pen. These checks need a real iPad and Apple Pencil. Install to the Home Screen first. About thirty minutes.
+Automated tests use a simulated pen. These checks need a real iPad and Apple Pencil. Install to the Home Screen first. About forty minutes, and a lecture for check 50.
 
 ## Feel
 
@@ -63,6 +63,22 @@ Automated tests use a simulated pen. These checks need a real iPad and Apple Pen
 39. Open a web link. It opens in Safari, and your notebook is still there when you come back.
 40. Import a PDF with chapters. They are in the outline. Bookmark three pages and jump between them.
 41. Move a notebook to the bin, force quit, and put it back. Its PDF and ink are whole.
+
+## Sound (Phase 5)
+
+Open the app from the Home Screen for these. Safari behaves differently.
+
+42. Tap the microphone, then Record. The reminder shows once. Allow the microphone. The counter turns red and counts.
+43. Write half a page while talking. Does the pen feel the same as without recording?
+44. Pause, write a line, go on, stop. Play it. Pale ink darkens as you hear what you said.
+45. Tap a word with the Pencil, then another with a finger. You hear the moment from just before each.
+46. While recording, go to the Home Screen for 20 seconds and come back. Within about ten seconds the app says that recording stopped, or it is still counting. Play it and check that the ink still fits.
+47. While recording, have someone call you, or start a FaceTime call. It pauses or stops, and says so.
+48. While recording, leave the iPad alone for longer than its auto-lock time. The screen stays on. Then lock it with the button and unlock. Same as 46.
+49. While recording, swipe the app away. Open it again. It says a recording was cut short, and at most five seconds are missing.
+50. Record an hour with two pauses. Near the end, is a tapped word still within half a second of what was said?
+51. Play at 0.75 and at 2. The voice keeps its pitch.
+52. Back up a notebook that has a PDF, a picture and a recording. Restore it on the iPad. All three open.
 
 ## The gate after Phase 1: stay on the web or go native?
 

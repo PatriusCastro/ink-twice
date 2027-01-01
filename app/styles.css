@@ -143,6 +143,15 @@ h1 { font-size: clamp(42px, 5vw, 56px); line-height: 1; font-weight: 800; letter
 #pager { box-shadow: 0 1px 3px light-dark(#0000002b, #00000066), 0 4px 14px light-dark(#0000001f, #00000066); position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); padding: 0 2px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 [data-side=right] #pager { right: auto; left: max(16px, env(safe-area-inset-left)); }
 #zoom { padding: 0 12px 0 4px; }
+/* recording: red, and it says so in words when it pauses */
+#rec { flex: none; display: flex; align-items: center; gap: 8px; padding-left: 14px; height: 46px; border-radius: 14px; background: #c31432; color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; } #rec.paused { background: var(--act); color: var(--on-act); }
+#rec i { width: 12px; height: 12px; border-radius: 50%; background: currentColor; flex: none; } #rec.paused i { background: none; box-shadow: inset 0 0 0 2.5px currentColor; } #recsay:empty { display: none; }
+#rec > * { flex: none; } #rec button { min-width: 44px; } #recstop path { fill: currentColor; } #rec :focus-visible { outline-color: currentColor; outline-offset: -5px; }
+#player { --from: 212px; --to: 262px; left: var(--from); right: var(--to); bottom: max(20px, env(safe-area-inset-bottom)); margin: auto; max-width: 620px; padding: 0 4px; font-variant-numeric: tabular-nums; } [data-side=right] #player { left: var(--to); right: var(--from); } [data-mode=compare] #player { left: var(--to); }
+#player > button { min-width: 46px; justify-content: center; padding: 0; } #speed { min-width: 54px !important; } #playtime { padding: 0 8px 0 12px; font-size: 16px; white-space: nowrap; } #play path { fill: currentColor; }
+#playat { appearance: none; -webkit-appearance: none; flex: 1; min-width: 60px; height: 44px; margin: 0; background: none; cursor: pointer; } #playat::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--hot) var(--done, 0%), var(--bar) var(--done, 0%)); } #playat::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--hot) var(--done, 0%), var(--bar) var(--done, 0%)); }
+#playat::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -8px; border-radius: 50%; background: var(--hot); border: 4px solid var(--card); box-shadow: 0 0 0 2px var(--hot); } #playat::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--hot); border: 4px solid var(--card); box-shadow: 0 0 0 2px var(--hot); }
+.sounds .entry { margin-left: -2px; } .sounds > .item { background: var(--tint); } .sounds > small { padding: 0 8px; } .sounds .goes svg path { fill: none; stroke: currentColor; } .speeds [aria-pressed=true] { background: var(--act); color: var(--on-act); } #editor:not([hidden]) ~ #menu .speeds { width: 190px; gap: 2px; }
 /* corner: size. hanging below: turn. beside text: how wide its lines are. editor.js knows the same distances */
 #sel { position: absolute; border: 2px dashed #d4145a; border-radius: 4px; pointer-events: none; }
 #sel::after, #sel i { content: ""; position: absolute; right: -9px; bottom: -9px; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #d4145a; }
@@ -233,7 +242,9 @@ progress:indeterminate { background: repeating-linear-gradient(90deg, light-dark
   .cover::before { width: 12px; } .art { left: 24px; width: 104px; height: 104px; top: 18px; } .art:has(canvas) { top: 18px; width: 96px; height: 104px; }
   .label { left: 24px; right: 12px; bottom: 12px; font-size: 15px; } .label h2 { font-size: 19px; } .dots { right: 0; top: 2px; }
   #editor > header { grid-template-columns: 46px minmax(0, 1fr) auto; height: auto; padding-top: calc(8px + env(safe-area-inset-top)); gap: 8px 4px; }
-  .acts button { min-width: 44px; } #markbtn { display: none; } /* it is in the More menu too */
+  .acts button { min-width: 44px; } #markbtn, #soundbtn { display: none; } /* they are in the More menu too */
+  #rec { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); top: calc(118px + env(safe-area-inset-top)); box-shadow: var(--float); }
+  #player, [data-side=right] #player, [data-mode=compare] #player { left: 8px; right: 8px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 130px); } #playtime { padding: 0 2px 0 8px; font-size: 15px; } #speed { min-width: 46px !important; }
   #modes { grid-column: 1 / -1; grid-row: 2; gap: 4px; } #modes button { flex: 1 1 auto; height: 46px; font-size: 16px; padding: 0 6px; gap: 5px; }
   /* the tray lies along the bottom and the pens stand up in it */
   #dock, [data-side=right] #dock { left: 0; right: 0; top: auto; bottom: 0; width: auto; flex-direction: row; gap: 8px; align-items: center; padding: 26px 8px max(8px, env(safe-area-inset-bottom)); border-radius: 0; background: linear-gradient(#0000 22px, var(--tray) 22px); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -246,6 +257,12 @@ progress:indeterminate { background: repeating-linear-gradient(90deg, light-dark
   #strip { font-size: 15px; line-height: 1.35; text-align: left; }
   #sample { grid-row: auto; } #pictures { grid-column: 1 / -1; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 }
+@media (min-width: 641px) and (max-width: 1079px), (min-width: 641px) and (max-height: 619px) {
+  #player { --from: 112px; --to: 16px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 58px); }
+}
+/* the counter needs room in the top bar, so the tabs give up their words, or the name some of its width */
+@media (min-width: 641px) { #editor:has(#rec:not([hidden])) > header { grid-template-columns: 46px minmax(0, 1fr) auto auto; } }
+@media (min-width: 641px) and (max-width: 1079px) { #editor:has(#rec:not([hidden])) #modes button { width: 52px; padding: 0; } #editor:has(#rec:not([hidden])) #modes span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; } }
 /* a phone on its side, or a short window: everything in the tray must scroll, so pens stay inside it */
 @media (min-width: 641px) and (max-height: 619px), (min-width: 641px) and (max-width: 1079px) and (max-height: 800px) {
   #dock { top: 8px; bottom: auto; max-height: calc(100% - 16px); overflow: hidden auto; scrollbar-width: none; --out: 12px; --hide: -98px; }

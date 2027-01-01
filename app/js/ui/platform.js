@@ -22,6 +22,21 @@ export async function saveFile(name, data, type) {
 /** Opens a web page outside the app. url must have passed webAddress() in core/model.js. */
 export const openWeb = (url) => window.open(url, '_blank', 'noopener,noreferrer');
 
+/** MP4 first: every iPad can play it. Older Firefox and Chrome only make WebM. */
+export const soundType = () => ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => globalThis.MediaRecorder?.isTypeSupported(t));
+export const canRecord = () => !!navigator.mediaDevices?.getUserMedia && !!soundType();
+/** The microphone as it hears the room. Call tuning is off: it treats a voice far away as noise. */
+export const openMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
+
+/** Keeps the screen on, where the browser can. Returns what lets it sleep again. */
+export function stayAwake() {
+  let lock = null, over = false;
+  const ask = () => { if (!document.hidden && !over) navigator.wakeLock?.request('screen').then((l) => { if (over) l.release(); else lock = l; }, () => {}); };
+  ask();
+  document.addEventListener('visibilitychange', ask); // leaving the screen always ends the lock
+  return () => { over = true; document.removeEventListener('visibilitychange', ask); lock?.release().catch(() => {}); };
+}
+
 /** Sharing a file needs a recent tap. Plain downloads do not. */
 export const canShareNow = () => !!host || !matchMedia('(pointer: coarse)').matches || (navigator.userActivation?.isActive ?? true);
 

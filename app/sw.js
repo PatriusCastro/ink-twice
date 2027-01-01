@@ -1,9 +1,9 @@
 // Offline shell. Bump VERSION on every release, or iPads keep the old files.
-const VERSION = 'ink-twice-5';
+const VERSION = 'ink-twice-6';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png', 'js/main.js',
-  ...['geometry', 'ink', 'objects', 'text', 'shapes', 'search', 'select', 'model', 'camera', 'render', 'pdf-path'].map((f) => `js/core/${f}.js`),
-  ...['store', 'backup', 'seed', 'zip', 'files', 'pdf', 'export', 'search', 'recognise'].map((f) => `js/data/${f}.js`),
-  ...['editor', 'input', 'library', 'kit', 'icons', 'art', 'platform', 'files', 'backdrop', 'pictures', 'ruler', 'find'].map((f) => `js/ui/${f}.js`),
+  ...['geometry', 'ink', 'objects', 'text', 'shapes', 'search', 'sound', 'select', 'model', 'camera', 'render', 'pdf-path'].map((f) => `js/core/${f}.js`),
+  ...['store', 'backup', 'seed', 'zip', 'files', 'pdf', 'export', 'search', 'recognise', 'sound'].map((f) => `js/data/${f}.js`),
+  ...['editor', 'input', 'library', 'kit', 'icons', 'art', 'platform', 'files', 'backdrop', 'pictures', 'ruler', 'find', 'sound'].map((f) => `js/ui/${f}.js`),
   'vendor/pdf-lib/pdf-lib.esm.min.js', ...['pdf.min.mjs', 'pdf.worker.min.mjs', 'pdf.renderer.min.mjs', 'wasm/jbig2.wasm', 'wasm/openjpeg.wasm', 'wasm/qcms_bg.wasm', 'iccs/CGATS001Compat-v2-micro.icc',
     ...['Dingbats', 'Fixed', 'FixedBold', 'FixedBoldItalic', 'FixedItalic', 'Serif', 'SerifBold', 'SerifBoldItalic', 'SerifItalic', 'Symbol'].map((f) => `standard_fonts/Foxit${f}.pfb`),
     ...['Bold', 'BoldItalic', 'Italic', 'Regular'].map((f) => `standard_fonts/LiberationSans-${f}.ttf`)].map((f) => 'vendor/pdfjs/' + f)];

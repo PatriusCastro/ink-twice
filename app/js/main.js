@@ -1,5 +1,6 @@
 import { readTexts } from './data/files.js';
 import { readInk } from './data/recognise.js';
+import { recover } from './data/sound.js';
 import { samples } from './data/seed.js';
 import * as store from './data/store.js';
 import { BIN_DAYS } from './core/model.js';
@@ -35,6 +36,7 @@ async function start() {
   document.body.dataset.ready = '';
   registerWorker();
   await sweep();
+  if (await recover()) { await editor.sound.reload(); toast('A recording was cut short last time. What was recorded is saved in its notebook.'); }
   onImport().then(() => editor.quiet && library.find.warm()); // finishes any reading the last visit left undone, then gets search ready
 }
 

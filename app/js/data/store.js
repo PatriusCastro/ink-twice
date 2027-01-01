@@ -1,9 +1,9 @@
 // Local-first storage. IndexedDB when the browser allows it, memory otherwise.
 import { inkVersion, upgradeBook, upgradePage } from '../core/model.js';
 
-const NAME = 'ink-twice', VERSION = 4;
+const NAME = 'ink-twice', VERSION = 5;
 let dbp = null;
-const mem = { notebooks: new Map(), pages: new Map(), meta: new Map(), files: new Map(), texts: new Map(), folders: new Map(), readings: new Map() };
+const mem = { notebooks: new Map(), pages: new Map(), meta: new Map(), files: new Map(), texts: new Map(), folders: new Map(), readings: new Map(), recordings: new Map(), chunks: new Map() };
 const STORES = Object.keys(mem);
 export const status = { durable: true };
 
@@ -41,6 +41,12 @@ export function migrate(db, t, from) {
         c.continue();
       };
     }
+  }
+  if (from < 5) {
+    const recordings = db.createObjectStore('recordings', { keyPath: 'id' });
+    recordings.createIndex('byNotebook', 'notebookId');
+    recordings.createIndex('bySound', 'fileId'); // one still being made has no file, and is not in it
+    db.createObjectStore('chunks', { keyPath: 'id' }); // the sound of a recording that is not finished, in pieces
   }
 }
 
@@ -95,6 +101,12 @@ const books = all('notebooks');
 export const allNotebooks = async () => (await books()).map(upgradeBook);
 export const allFolders = all('folders');
 export const allReadings = all('readings');
+export const allRecordings = all('recordings');
+/** A notebook's recordings, oldest first. */
+export const recordingsOf = async (bookId) => (status.durable ? await tx('recordings', 'readonly', (t) => t.objectStore('recordings').index('byNotebook').getAll(bookId)) : [...mem.recordings.values()].filter((r) => r.notebookId === bookId)).sort((a, b) => a.started - b.started);
+const piecesOf = (id) => IDBKeyRange.bound(id + '.', id + '.~');
+/** The pieces of a recording, in order. */
+export const chunksOf = async (id) => (status.durable ? tx('chunks', 'readonly', (t) => t.objectStore('chunks').getAll(piecesOf(id))) : [...mem.chunks.values()].filter((c) => c.id.startsWith(id + '.')));
 export const fileIds = async () => (status.durable ? tx('files', 'readonly', (t) => t.objectStore('files').getAllKeys()) : [...mem.files.keys()]);
 export const fileBySha = async (sha) => (status.durable ? tx('files', 'readonly', (t) => t.objectStore('files').index('bySha').get(sha)) : [...mem.files.values()].find((f) => f.sha256 === sha));
 
@@ -171,35 +183,37 @@ function indexed(p) {
 }
 
 /** Saves any mix of records in one transaction: all of it lands or none of it does. */
-export async function save({ notebooks = [], pages = [], meta = [], files = [], texts = [], folders = [], readings = [], dropPages = [], dropFolders = [] }) {
+export async function save({ notebooks = [], pages = [], meta = [], files = [], texts = [], folders = [], readings = [], recordings = [], chunks = [], dropPages = [], dropFolders = [], dropRecordings = [], dropChunks = [] }) {
   if (pages.some((p) => !Array.isArray(p.strokes) || !Array.isArray(p.objects))) throw new Error('refused to save a page whose ink is not loaded');
   pages = pages.map(indexed);
   if (!status.durable) {
     notebooks.forEach((r) => mem.notebooks.set(r.id, structuredClone(r)));
     pages.forEach((r) => mem.pages.set(r.id, structuredClone(r)));
-    for (const [name, rows] of Object.entries({ meta, files, texts, folders, readings })) rows.forEach((r) => mem[name].set(r.id, r));
+    for (const [name, rows] of Object.entries({ meta, files, texts, folders, readings, recordings, chunks })) rows.forEach((r) => mem[name].set(r.id, r));
     dropPages.forEach((id) => { mem.pages.delete(id); mem.readings.delete(id); });
-    dropFolders.forEach((id) => mem.folders.delete(id));
+    for (const [name, ids] of Object.entries({ folders: dropFolders, recordings: dropRecordings, chunks: dropChunks })) ids.forEach((id) => mem[name].delete(id));
     return changed(pages);
   }
   await tx(STORES, 'readwrite', (t) => {
-    for (const [name, rows] of Object.entries({ notebooks, pages, meta, files, texts, folders, readings })) rows.forEach((r) => t.objectStore(name).put(r));
+    for (const [name, rows] of Object.entries({ notebooks, pages, meta, files, texts, folders, readings, recordings, chunks })) rows.forEach((r) => t.objectStore(name).put(r));
     dropPages.forEach((id) => { t.objectStore('pages').delete(id); t.objectStore('readings').delete(id); });
-    dropFolders.forEach((id) => t.objectStore('folders').delete(id));
+    for (const [name, ids] of Object.entries({ folders: dropFolders, recordings: dropRecordings, chunks: dropChunks })) ids.forEach((id) => t.objectStore(name).delete(id));
   });
   changed(pages);
 }
 
-/** Removes a notebook for good, with every page that belongs to it, listed or not. */
+/** Removes a notebook for good, with its recordings and every page that belongs to it, listed or not. */
 export async function removeNotebook(book) {
   if (!status.durable) {
     mem.notebooks.delete(book.id);
     for (const p of mem.pages.values()) if (p.notebookId === book.id) { mem.pages.delete(p.id); mem.readings.delete(p.id); }
+    for (const r of mem.recordings.values()) if (r.notebookId === book.id) { mem.recordings.delete(r.id); for (const id of mem.chunks.keys()) if (id.startsWith(r.id + '.')) mem.chunks.delete(id); }
     return changed([]);
   }
-  await tx(['notebooks', 'pages', 'readings'], 'readwrite', (t) => {
+  await tx(['notebooks', 'pages', 'readings', 'recordings', 'chunks'], 'readwrite', (t) => {
     t.objectStore('notebooks').delete(book.id);
-    const pages = t.objectStore('pages');
+    const pages = t.objectStore('pages'), recordings = t.objectStore('recordings');
+    recordings.index('byNotebook').getAllKeys(book.id).onsuccess = (e) => e.target.result.forEach((id) => { recordings.delete(id); t.objectStore('chunks').delete(piecesOf(id)); });
     pages.index('byNotebook').getAllKeys(book.id).onsuccess = (e) => e.target.result.forEach((id) => { pages.delete(id); t.objectStore('readings').delete(id); });
   });
   changed([]);
@@ -213,18 +227,18 @@ export async function emptyBin(before = Infinity) {
 }
 
 /**
- * Deletes files no page refers to. Runs at start and when the bin is emptied, never
+ * Deletes files that no page and no recording refers to. Runs at start and when the bin is emptied, never
  * with a notebook open, so undo always finds its PDF still there. keep is a set of ids
  * to leave alone: pictures copied but not pasted yet.
  */
 export async function sweepFiles(keep = new Set()) {
   if (!status.durable) return;
-  await tx(['files', 'pages', 'texts'], 'readwrite', (t) => {
+  await tx(['files', 'pages', 'texts', 'recordings'], 'readwrite', (t) => {
     const files = t.objectStore('files'), pages = t.objectStore('pages');
     files.getAllKeys().onsuccess = (e) => e.target.result.filter((id) => !keep.has(id)).forEach((id) => {
-      pages.index('byFile').count(id).onsuccess = (a) => a.target.result || (pages.index('byPicture').count(id).onsuccess = (b) => {
-        if (!b.target.result) { files.delete(id); t.objectStore('texts').delete(id); }
-      });
+      pages.index('byFile').count(id).onsuccess = (a) => a.target.result || (pages.index('byPicture').count(id).onsuccess = (b) => b.target.result || (t.objectStore('recordings').index('bySound').count(id).onsuccess = (c) => {
+        if (!c.target.result) { files.delete(id); t.objectStore('texts').delete(id); }
+      }));
     });
   });
 }

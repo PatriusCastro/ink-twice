@@ -30,16 +30,17 @@ export function drawStroke(ctx, s, color = s.color, alpha = INKS[s.tool].alpha) 
  * Calls paint(thing, color, alpha) for every stroke and object a view shows, back to
  * front: pictures, highlighter, shapes, ink, text, links, tape. New ink can then go straight on
  * top unless text, a link or tape is there. A filled outline can never hide what was written.
- * mode: 'notes' | 'memory' | 'compare'. Skips ids in hide and anything outside view.
+ * mode: 'notes' | 'memory' | 'compare'. Skips ids in hide and anything outside view. pale(stroke)
+ * says which ink a playing recording has not reached. Compare has its own shades and ignores it.
  */
-export function eachThing(page, { mode = 'notes', hide = null, view = null }, paint) {
+export function eachThing(page, { mode = 'notes', hide = null, view = null, pale = null }, paint) {
   const both = mode === 'compare', night = page.tone === 'night';
   const show = (s) => (both || s.layer === (mode === 'memory' ? 1 : 0)) && !hide?.has(s.id) && (!view || overlaps(s.box, view));
   const ink = page.strokes.filter(show), objects = page.objects.filter(show), of = (type) => objects.filter((o) => o.type === type);
   // Compare: first pass in pale blue, second pass in rose. Whatever stays pale was forgotten.
-  const one = (s, alpha, pale, rose) => {
-    if (!both) paint(s, s.color ?? s.style?.color, alpha);
-    else if (s.layer === 0) paint(s, night ? '#8f9fe8' : '#5a6fd0', pale);
+  const one = (s, alpha, blue, rose) => {
+    if (!both) paint(s, s.color ?? s.style?.color, pale && !s.type && pale(s) ? alpha * 0.22 : alpha);
+    else if (s.layer === 0) paint(s, night ? '#8f9fe8' : '#5a6fd0', blue);
     else paint(s, night ? '#ff8fb1' : '#d4145a', rose);
   };
   for (const o of of('image')) one(o, 1, 0.5, 1);
@@ -161,7 +162,7 @@ export function drawPaper(ctx, page, mode = 'notes') {
 }
 
 /** Whole page to a canvas, used for covers, thumbnails and PNG export. pdf is its background as a bitmap, if ready. pics is as for drawInk. */
-export function pageToCanvas(page, width, mode = 'notes', canvas = document.createElement('canvas'), pdf = null, pics = undefined) {
+export function pageToCanvas(page, width, mode = 'notes', canvas = document.createElement('canvas'), pdf = null, pics = undefined, pale = null) {
   const k = width / page.w;
   canvas.width = Math.round(width);
   canvas.height = Math.round(page.h * k);
@@ -169,6 +170,6 @@ export function pageToCanvas(page, width, mode = 'notes', canvas = document.crea
   ctx.scale(k, k);
   drawPaper(ctx, page, mode);
   if (pdf && showsPdf(page, mode)) ctx.drawImage(pdf, 0, 0, page.w, page.h);
-  drawInk(ctx, page, { mode, pics });
+  drawInk(ctx, page, { mode, pics, pale });
   return canvas;
 }

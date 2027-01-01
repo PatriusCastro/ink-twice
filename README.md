@@ -18,6 +18,8 @@ To find something, type in the search field on the shelf. It looks in names, tag
 
 To mark a page, tap the ribbon in the top bar. To link something, pick it up with the lasso and tap Link.
 
+To record, tap the microphone in the top bar, then Record. Keep the app on the screen. Afterwards, tap the microphone again to play it, and tap your ink to hear what was being said. Recording needs https, or localhost on a computer, so it does not work over the plain Wi-Fi address. Ask people before you record them.
+
 ## Put it on your iPad properly
 
 1. Upload the **`app`** folder to any static host with https, such as Cloudflare Pages, Netlify or GitHub Pages. There is no build command. The folder to publish is `app`.
@@ -32,13 +34,13 @@ If Apple Pencil taps feel dropped, try turning off Scribble in Settings, Apple P
 
 Open this folder in Claude Code and say:
 
-> Read CLAUDE.md, then build Phase 5 from docs/ROADMAP.md. Stop at the end of the phase.
+> Read CLAUDE.md, then build Phase 6 from docs/ROADMAP.md. Stop at the end of the phase.
 
 ## What is where
 
     app/            the app, served as it is
       js/core/      ink engine, geometry, camera, documents. Pure and tested.
-      js/data/      storage, PDFs and pictures in and out, backup files, sample notebooks
+      js/data/      storage, PDFs, pictures and sound in and out, backup files, sample notebooks
       js/ui/        input, editor, library
       vendor/       PDF.js and pdf-lib, unchanged, with their licences
     docs/           the spec, written for people and language models

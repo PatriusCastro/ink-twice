@@ -44,6 +44,8 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 - New notebook is the first tile on the shelf, then folders, then notebooks. Backups and the bin are last.
 - Search sits over the shelf and stays there. Under it, one row of chips: Favourites and each tag. Chips add up, and reach into every folder. There is no row until there is a star or a tag.
 - A result shows the place on the page, with the words marked yellow in a rose line. The page opens with the same mark, which goes at the next touch.
+- While recording, a red counter with Pause and Stop takes the microphone's place in the top bar. Paused, it turns dark and says "Paused". On narrow iPads the tabs give up their words to make room. On phones it floats under the tabs.
+- The player floats at the bottom, clear of the tray and the pager. Ink the sound has not reached is pale. It darkens in place, and nothing moves.
 - The panel has two tabs, Pages and Outline. Headings step in by level. The one you are in is tinted.
 - Pens are drawn as pens. The other tools, lasso, text, tape, laser, picture and ruler, are a small grid of icons under them.
 - What is picked up has a dashed rose frame: a corner knob for size, a knob below to turn, and for text a side grip for width. Its menu floats beside it and never covers it.
@@ -55,7 +57,7 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 
 1. Touch targets are 44 px. Ink and width buttons in the narrow tray may be 38 to 40 px one way.
 2. Nothing animates while the pen is down.
-3. Anything destructive can be undone from the message that reports it. Avoid "Are you sure?". The one exception is deleting for good from the bin, which cannot be undone.
+3. Anything destructive can be undone from the message that reports it. Avoid "Are you sure?". There are three exceptions: deleting for good from the bin, the one-time reminder before the first recording, and a recording that was cut off, because nobody notices a light going out.
 4. A tool's state is never shown by colour alone.
 5. Respect reduced motion, the dark setting and the iPad's safe areas.
 6. Draw your own icons: 24 px grid, 1.7 px line, round ends. They live in `icons.js`.

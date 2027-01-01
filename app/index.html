@@ -59,6 +59,7 @@
       <button data-mode="notes" data-icon="notes">Notes</button><button data-mode="memory" data-icon="memory">From memory</button><button data-mode="compare" data-icon="compare">Compare</button>
     </div>
     <div class="acts">
+      <div id="rec" role="group" aria-label="Recording" hidden><i></i><output id="rectime" role="timer">0:00</output><span id="recsay" role="status"></span><button id="recpause"></button><button id="recstop" aria-label="Stop recording"></button></div><button id="soundbtn" aria-label="Recordings"></button>
       <button id="markbtn" aria-label="Bookmark this page"></button><button id="undo" aria-label="Undo"></button><button id="redo" aria-label="Redo"></button>
       <button id="pagesbtn" aria-label="Pages"></button><button id="morebtn" aria-label="More"></button>
     </div>
@@ -73,6 +74,7 @@
     <div id="selmenu" class="bar" hidden></div>
     <div id="cropmenu" class="bar" hidden></div>
     <nav id="dock"></nav>
+    <div id="player" class="bar" role="group" aria-label="Player" hidden><button id="play"></button><input id="playat" type="range" min="0" step="100" value="0" aria-label="Position"><span id="playtime"></span><button id="speed" aria-label="Speed"></button><button id="closeplayer" aria-label="Close the player"></button></div>
     <div id="pager">
       <button id="prev" aria-label="Previous page"></button><span id="count"></span><button id="next" aria-label="Next page"></button>
       <button id="addpage" aria-label="Add a page after this one"></button><button id="zoom" aria-label="Zoom"></button>

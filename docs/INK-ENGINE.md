@@ -50,6 +50,7 @@ In a PDF, ink is round-ended lines through the same discs, which fills the same 
 | System cancels a pen stroke | Keep the ink |
 | System cancels a finger stroke | Drop it |
 | Tap on a link's arrow, with the pen or a finger | Opens it. Not with the lasso or the erasers, and not within 1.5 s of other ink, when it is the dot of an i |
+| Tap on ink while the player is open | Plays from two seconds before it was written. Same limits as a link's arrow. Ink with no sound takes the tap as usual |
 | One-finger tap while fingers move the page | Peeks under tape. With the text tool, places or ends text |
 | Any pointer in Compare | Moves the page |
 

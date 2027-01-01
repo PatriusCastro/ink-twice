@@ -1,17 +1,19 @@
 # Data model
 
-IndexedDB database `ink-twice`, version 4. Stores: `notebooks`, `pages` (indexes `byNotebook`, `bySize`, `byFile`, `byPicture`, `byWords`, `byInk`, `byPdfPage`), `meta`, `files` (index `bySha`), `texts`, `folders`, `readings`. All keys are `id`.
+IndexedDB database `ink-twice`, version 5. Stores: `notebooks`, `pages` (indexes `byNotebook`, `bySize`, `byFile`, `byPicture`, `byWords`, `byInk`, `byPdfPage`), `meta`, `files` (index `bySha`), `texts`, `folders`, `readings`, `recordings` (indexes `byNotebook`, `bySound`), `chunks`. All keys are `id`.
 
 Versions 2 and 3 only added stores and indexes, so no old record is rewritten. A page from before version 3 has no `objects`. `upgradePage` in `model.js` gives it an empty list when it is read, and its ink is not touched.
 
 Version 4 adds stores and indexes, and writes one field, `words`, on pages that have typed text, so that old text can be found. It touches nothing else. `upgradeBook` gives older notebooks no tags, no star and an empty outline when they are read.
+
+Version 5 only adds the two stores for sound.
 
 ## Records
 
 ```ts
 type Notebook = {
   id: string;            // "n..."
-  schema: 1 | 2 | 3 | 4;     // the version that made it
+  schema: 1 | 2 | 3 | 4 | 5;     // the version that made it
   title: string;         // never empty; "Untitled" by default
   binding: 'carbon' | 'mint' | 'tomato' | 'sun' | 'rose' | 'graphite' | 'paper';   // cover colour
   picture?: 'page' | 'squiggle' | 'drop' | ...;   // cover picture, listed in core/model.js. Missing means 'page', the notebook's own first page
@@ -60,10 +62,21 @@ type Frame = { x: number; y: number; w: number; h: number; angle: number }; // d
 
 type FileRecord = {
   id: string;            // "f..."
-  kind: 'pdf' | 'image'; name: string; type: 'application/pdf' | 'image/jpeg' | 'image/png';
-  bytes: Blob;
+  kind: 'pdf' | 'image' | 'audio'; name: string; type: 'application/pdf' | 'image/jpeg' | 'image/png' | 'audio/mp4' | 'audio/webm';
+  bytes: Blob;           // its own copy, never a slice of another file, see D28
   sha256: string;        // '' when made over plain http, where browsers offer no hashing
 };
+
+type Recording = {
+  id: string;            // "r..."
+  notebookId: string;
+  fileId: string | null; // null while it is being made. Then its sound is in chunks, and type says what kind
+  name: string;          // '' shows as its date and time
+  started: number;       // ms since 1970
+  spans: { at: number; offset: number; length: number }[]; // in ms. at is clock time, offset is time in the sound. A gap between spans is a pause
+};
+
+type Chunk = { id: string /* recording id, a dot, six digits */; bytes: ArrayBuffer }; // a few seconds of sound. Gone once the recording is finished
 
 type FileText = { id: string /* the file's id */; pages: { text: string; box: [x0, y0, x1, y1] }[][] }; // for search
 
@@ -91,12 +104,12 @@ Tool choices and preferences live in `localStorage` under `inktwice.*`. They are
 1. Coordinates are page points with the origin at the top left, y down. They never depend on zoom or screen.
 2. `pts.length` is a multiple of 3 and at least 3. A single point is a dot.
 3. `box` always contains the drawn outline. Culling and erasing rely on it.
-4. A stroke or an object never changes. Edits create new ones with new ids, and strokes keep `t`, which Phase 5 needs for audio.
+4. A stroke or an object never changes. Edits create new ones with new ids, and strokes keep `t`, which ties them to recordings.
 5. `page.strokes` and `page.objects` are replaced, never pushed to. Caches compare the arrays by reference.
 6. A page record with an id missing from `pageIds` is rubbish and may be deleted.
 7. Back to front: paper or PDF, pictures, highlighter, shapes, ink, text, links, tape. Within one kind, the order of the array.
 8. In the editor a page may be a stub: its size is known, and `strokes` and `objects` are null until it is loaded. `save()` refuses stubs, so one can never overwrite real ink.
-9. Many pages, in many notebooks, may share one file. `sweepFiles()` deletes files that no page refers to, and runs only when the app starts or a notebook is deleted for good, never with a notebook open. So undoing a deletion always finds its PDF or picture. A notebook in the bin keeps all its pages and files.
+9. Many pages and recordings, in many notebooks, may share one file. `sweepFiles()` deletes files that no page and no recording refers to, and runs only when the app starts or a notebook is deleted for good, never with a notebook open. So undoing a deletion always finds its PDF, picture or sound. A notebook in the bin keeps all its pages and files.
 
 ## Undo entries
 
@@ -112,15 +125,15 @@ One gesture makes one entry. History lasts while the notebook is open and is not
 
 ## Backup file
 
-`name.inktwice.zip` holds `data.json` and each PDF and picture once, as `files/<id>`:
+`name.inktwice.zip` holds `data.json` and each PDF, picture and recording once, as `files/<id>`:
 
 ```json
-{ "format": "inktwice", "schema": 4, "saved": "2027-01-01T00:00:00.000Z",
-  "notebooks": [ { "book": { }, "pages": [ ], "folder": "Medicine" } ],
+{ "format": "inktwice", "schema": 5, "saved": "2027-01-01T00:00:00.000Z",
+  "notebooks": [ { "book": { }, "pages": [ ], "folder": "Medicine", "recordings": [ ] } ],
   "files": [ { "id": "f...", "kind": "pdf", "name": "Lecture.pdf" } ] }
 ```
 
-Restore gives everything new ids, so it can never overwrite. It drops unknown tools and objects, broken points and bad colours, checks that each picture really is a JPEG or PNG, and refuses files from a newer schema. A page whose PDF is missing comes back with its ink on blank paper. A picture whose file is missing is left out. Tags, stars, outlines and links come back too, and links lead to the new copies. Folders travel by name and join a folder that has the same one. "Back up everything" leaves out the bin. Phase 1 made a bare `name.inktwice.json` with the same JSON inside. Those still open.
+Restore gives everything new ids, so it can never overwrite. It drops unknown tools and objects, broken points and bad colours, checks that each picture really is a JPEG or PNG and each sound an MP4 or WebM, and refuses files from a newer schema. A page whose PDF is missing comes back with its ink on blank paper. A picture whose file is missing is left out. Tags, stars, outlines and links come back too, and links lead to the new copies. Folders travel by name and join a folder that has the same one. "Back up everything" leaves out the bin. Phase 1 made a bare `name.inktwice.json` with the same JSON inside. Those still open.
 
 ## Changing the model
 

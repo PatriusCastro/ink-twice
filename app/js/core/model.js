@@ -2,7 +2,7 @@
 // a future sync server all see the same shape. See docs/DATA-MODEL.md.
 import { newId } from './ink.js';
 
-export const SCHEMA = 4; // 2 added page.background, 3 added page.objects, 4 added folders, tags, favourites, the bin and the outline
+export const SCHEMA = 5; // 2 added page.background, 3 added page.objects, 4 added folders, tags, favourites, the bin and the outline, 5 added recordings
 export const BIN_DAYS = 30; // how long a deleted notebook can still come back
 export const SIZES = { a4: [595, 842], letter: [612, 792], wide: [842, 595], square: [700, 700] };
 export const PAPERS = ['ruled', 'grid', 'dots', 'split', 'blank'];

@@ -255,9 +255,9 @@ export class Library {
       item('edit', 'Edit name, cover and tags', () => this.create(book)),
       item('pouch', 'Move to a folder', () => this.askFolder(at, book)),
       item('clone', 'Duplicate', async () => {
-        const [copy] = fromBackup(toBackup([{ book, pages: await store.pagesOf(book) }]), (fileId) => fileId); // both share the PDF
+        const [copy] = fromBackup(toBackup([{ book, pages: await store.pagesOf(book), recordings: await store.recordingsOf(book.id) }]), (fileId) => fileId); // both share the PDF and the sound
         Object.assign(copy.book, { title: book.title + ' copy', folderId: book.folderId });
-        await store.save({ notebooks: [copy.book], pages: copy.pages });
+        await store.save({ notebooks: [copy.book], pages: copy.pages, recordings: copy.recordings });
         this.show();
       }),
       item('backup', 'Back up', () => this.backup([book], book.title)),
@@ -329,7 +329,7 @@ export class Library {
 
   async backup(books, name) {
     const folders = new Map((await store.allFolders()).map((f) => [f.id, f.name]));
-    const blob = await withProgress('Making your backup', async () => makeBackup(await Promise.all(books.map(async (book) => ({ book, pages: await store.pagesOf(book), folder: folders.get(book.folderId) }))), store.getFile));
+    const blob = await withProgress('Making your backup', async () => makeBackup(await Promise.all(books.map(async (book) => ({ book, pages: await store.pagesOf(book), folder: folders.get(book.folderId), recordings: await store.recordingsOf(book.id) }))), store.getFile));
     if (blob && await handOver(`${name}.inktwice.zip`, blob, 'Your backup is ready', name)) toast('Backup made.');
   }
 
@@ -345,10 +345,10 @@ export class Library {
         if (!f) fresh.push((f = { id: newId('d'), name: folder }));
         book.folderId = f.id;
       }
-      await store.save({ notebooks: sets.map((s) => s.book), pages: sets.flatMap((s) => s.pages), files, folders: fresh });
+      await store.save({ notebooks: sets.map((s) => s.book), pages: sets.flatMap((s) => s.pages), recordings: sets.flatMap((s) => s.recordings), files, folders: fresh });
       this.onImport();
       await this.show();
-      if (lost) toast('Restored, but the backup was missing a PDF or a picture. Your ink on those pages is safe.');
+      if (lost) toast('Restored, but the backup was missing a PDF, a picture or a recording. Your ink on those pages is safe.');
       else toast(sets.length === 1 ? `Restored ${sets[0].book.title}.` : `Restored ${sets.length} notebooks.`);
     } catch (e) {
       toast(e instanceof SyntaxError || e instanceof TypeError ? 'That file is not an Ink Twice backup.' : e.message);
