@@ -2,11 +2,11 @@
 import { Camera, MAX_ZOOM } from '../core/camera.js';
 import { clamp, mover, overlaps, unionBounds } from '../core/geometry.js';
 import { FEEL, INKS, StrokeBuilder, isInk, makeStroke, newId } from '../core/ink.js';
-import { History, PAPERS, SIZES, TONES, contents, listOutline, newPage, sizeOf, webAddress } from '../core/model.js';
+import { History, SIZES, contents, listOutline, newPage, sizeOf, webAddress } from '../core/model.js';
 import { LINK_COLOUR, caughtObject, corners, cropTo, hits, makeObject, shapeInk, sized, tapeFrame, touchesShape, transformThing } from '../core/objects.js';
 import { drawInk, drawPaper, drawStroke, pageToCanvas, showsPdf, textHeight } from '../core/render.js';
 import { caught, rubOut, touches } from '../core/select.js';
-import { adjust, level, recognise } from '../core/shapes.js';
+import { adjust, level, recognise, straighten } from '../core/shapes.js';
 import { LINE, fontFor } from '../core/text.js';
 import { catchBook, catchPage, replay } from '../core/sync.js';
 import { exportPdf } from '../data/export.js';
@@ -44,7 +44,7 @@ const TIPS = {
 };
 const WIDTHS = { fountain: [1.4, 2.1, 3.4], ball: [1.2, 1.8, 2.8], marker: [12, 20, 30], eraser: [5, 10, 22], text: [12, 16, 24], tape: [14, 20, 32] };
 const SIZE_NAMES = ['Thin', 'Medium', 'Thick'], TEXT_NAMES = ['Small', 'Medium', 'Large'];
-const DEFAULTS = { fountain: { color: INK[0], size: 2.1, ...FEEL }, ball: { color: INK[1], size: 1.8 }, marker: { color: GLOW[0], size: 20 }, eraser: { size: 10, whole: true }, lasso: {}, text: { color: INK[0], size: 16, bold: false, align: 'left', font: 'sans' }, tape: { color: TAPE[0], size: 20 }, laser: {} };
+const DEFAULTS = { fountain: { color: INK[0], size: 2.1, ...FEEL }, ball: { color: INK[1], size: 1.8 }, marker: { color: GLOW[0], size: 20, straight: true }, eraser: { size: 10, whole: true }, lasso: {}, text: { color: INK[0], size: 16, bold: false, align: 'left', font: 'sans' }, tape: { color: TAPE[0], size: 20 }, laser: {} };
 const HOLD_MS = 500, HOLD_PX = 5; // resting this long within this distance asks for a clean shape
 const TAP_PX = 6, TAP_MS = 300;
 const FADE_MS = 900;
@@ -566,7 +566,8 @@ export class Editor {
       const tape = tap && this.topAt(s.page, s.x0, s.y0, ['tape']);
       if (tape && (!tape.open || s.from.t - (this.inkAt ?? -Infinity) > 1500)) return this.toggleTape(s.page, tape);
       this.inkAt = s.at.t;
-      const st = s.builder.finish();
+      const drawn = s.builder.finish(), line = drawn.tool === 'marker' && this.tools.marker.straight && !s.rule && straighten(drawn.pts);
+      const st = line ? makeStroke(drawn, line, drawn.t, drawn.d) : drawn;
       s.page.strokes = [...s.page.strokes, st];
       this.commit(s.page, s.before);
       if (st.tool === 'marker' || s.page.objects.some((o) => ['text', 'link', 'tape'].includes(o.type) && o.layer === st.layer && overlaps(o.box, st.box))) this.redraw(); // something may lie on top of it
@@ -1395,6 +1396,10 @@ export class Editor {
         item('again', 'Back to normal', () => { Object.assign(t, FEEL); this.saveTools(); this.toolMenu(at); }));
       this.tryPen(box);
     }
+    if (this.tool === 'marker') {
+      box.append(choice('Straighten lines', [['yes', 'On'], ['no', 'Off']], t.straight ? 'yes' : 'no', (v) => { t.straight = v === 'yes'; this.saveTools(); }),
+        el('small', '', 'A nearly straight stroke becomes straight when you lift the pen. Curves stay as you drew them.'));
+    }
     if (this.tool === 'text') {
       const fonts = choice('Font', FONT_NAMES, t.font, (v) => { t.font = v; this.saveTools(); });
       [...fonts.querySelectorAll('button')].forEach((b, i) => { b.style.fontFamily = fontFor({ font: FONT_NAMES[i][0] }).css; });
@@ -1419,7 +1424,7 @@ export class Editor {
   moreMenu(at) {
     const page = this.pages[this.cam.current()], box = el('div', 'more');
     const plain = page.strokes && !page.background; // a PDF page is the size its PDF says
-    if (plain) box.append(el('strong', '', 'Paper for this page'), paperPicker(PAPERS, TONES, page, (c) => this.setPaper(c)));
+    if (plain) box.append(el('strong', '', 'Paper for this page'), paperPicker(page, (c) => this.setPaper(c)));
     const list = el('div', 'items');
     if (plain) list.append(item('size', 'Page size', () => this.askSize(page)));
     if (this.clip) list.append(item('paste', 'Paste', () => this.paste()));

@@ -66,6 +66,10 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 8. One action, one icon, everywhere. Duplicate is never drawn as Copy.
 9. A job that may take over a quarter of a second shows the progress dialog, with Cancel.
 
+## Templates
+
+A template is a paper, drawn by `drawPaper()` in `render.js`. It has lines and boxes but no words, leaves room for a title, and fits every page size. Its picture in the picker comes from the same code, with thicker lines. To add one, name it in `TEMPLATES` in `model.js` and `PAPER_NAMES` in `kit.js`, and draw it. The tests check that it stays on the page.
+
 ## Voice
 
 Plain and brief. "Your notes are hidden. Write this page again from memory." Say what the person sees, not how it is built: "From memory", never "layer 1".

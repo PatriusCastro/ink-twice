@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { adjust, recognise } from '../app/js/core/shapes.js';
+import { adjust, recognise, straighten } from '../app/js/core/shapes.js';
 
 const real = JSON.parse(readFileSync(new URL('strokes.json', import.meta.url), 'utf8'));
 const pts = (xy, k = 1) => { const out = []; for (let i = 0; i < xy.length; i += 2) out.push(xy[i] * k, xy[i + 1] * k, 0.5); return out; };
@@ -34,4 +34,21 @@ test('clean shapes: nearly level is level, and the pen can still stretch them', 
   assert.deepEqual(recognise([0, 0, 0.5, 50, 1, 0.5, 100, 3, 0.5]).pts, [0, 0, 100, 0]);
   assert.deepEqual(adjust({ shape: 'line', pts: [0, 0, 100, 0] }, { x: 98, y: 2 }, { x: 98, y: 102 }), [0, 0, 100, 100]);
   assert.deepEqual(adjust({ shape: 'rect', pts: [0, 0, 10, 0, 10, 10, 0, 10] }, { x: 10, y: 5 }, { x: 15, y: 5 }), [-5, -5, 15, -5, 15, 15, -5, 15]);
+});
+
+test('a wobbly highlight becomes a level line, and a curve, a loop, a zigzag and a dot do not', () => {
+  const draw = (n, at) => Array.from({ length: n + 1 }, (_, i) => [...at(i / n), 0.5]).flat();
+  const wobbly = draw(80, (t) => [100 + 300 * t, 200 + 8 * t + Math.sin(t * 9) * 4 + (t < 0.03 ? 9 : 0)]), line = straighten(wobbly); // it hooks as the pen lands
+  const ys = line.filter((_, i) => i % 3 === 1), xs = line.filter((_, i) => i % 3 === 0);
+  assert.ok(ys.every((y) => y === ys[0]) && Math.abs(ys[0] - 204) < 2.5, `level, through the middle: ${ys[0]}`);
+  assert.ok(Math.abs(xs[0] - 100) < 1 && Math.abs(xs.at(-1) - 400) < 1 && xs.length > 70, 'as long as it was drawn, with points all along');
+  const back = straighten(draw(40, (t) => [400 - 300 * t, 200])), slope = straighten(draw(40, (t) => [100 + 200 * t, 100 + 100 * t + Math.sin(t * 20)]));
+  assert.ok(back[0] === 400 && back.at(-3) === 100, 'drawn leftwards, it stays so');
+  assert.ok(Math.abs((slope.at(-2) - slope[1]) / (slope.at(-3) - slope[0]) - 0.5) < 0.02, 'a sloping line keeps its slope');
+  const up = straighten(draw(40, (t) => [50 + Math.sin(t * 9), 300 - 200 * t]));
+  assert.ok(up[0] === up.at(-3) && up[1] > up.at(-2), 'upright too');
+  for (const [name, pts] of Object.entries({
+    curve: draw(60, (t) => [100 + 200 * t, 200 - 50 * Math.sin(t * Math.PI)]), loop: draw(60, (t) => [100 + 60 * Math.cos(t * 6.3), 100 + 20 * Math.sin(t * 6.3)]),
+    zigzag: draw(90, (t) => [100 + 150 * t, 100 + 8 * (Math.round(t * 30) % 2)]), 'there and back': draw(60, (t) => [100 + 200 * Math.sin(t * Math.PI * 0.9), 100]),
+    dot: [10, 10, 0.5], 'a dot that rests': [10, 10, 0.5, 10, 10, 0.5, 10, 10, 0.5], tick: draw(20, (t) => [10 + 10 * t, 10]) })) assert.equal(straighten(pts), null, name);
 });

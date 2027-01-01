@@ -156,7 +156,7 @@ test('a backup carries pictures and every object, under new ids', async () => {
 test('an old backup gains an empty list, and hostile objects are dropped or cleaned', () => {
   const { book, pages: [p] } = newNotebook(), give = (objects) => fromBackup(toBackup([{ book, pages: [{ ...p, objects }] }]), (id) => id)[0].pages[0].objects;
   assert.deepEqual(fromBackup(JSON.stringify({ format: 'inktwice', schema: 2, notebooks: [{ book, pages: [OLD] }] }))[0].pages[0].objects, []);
-  assert.equal(SCHEMA, 6);
+  assert.equal(SCHEMA, 7);
   assert.deepEqual(give([null, 7, {}, { type: 'script' }, { type: 'shape', shape: 'constructor', pts: [] }, { type: 'shape', shape: 'line', pts: [0, 0, null, 1] }, { ...text(), text: { a: 1 } }, { ...text(), frame: frame(0, 0, -5, 5) }, { ...image(), crop: [0, 0, 3, 1] }, { ...tape(), frame: null }]), []);
   const [t] = give([{ ...text(), layer: 'x', style: { size: 1e9, color: 'url(x)', bold: 'yes', align: '<b>' }, extra: '<img>' }]);
   assert.deepEqual([t.layer, t.style, 'extra' in t], [1, { size: 1000, color: '#1d2b6b', bold: false, align: 'left' }, false]);

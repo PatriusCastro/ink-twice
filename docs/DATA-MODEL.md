@@ -10,7 +10,7 @@ Version 5 only adds the two stores for sound.
 
 Version 6 only adds the four stores for sync. Notebooks and pages gain a `rev` at their next save. One without it is fine.
 
-Schema 6 changes no store. It lets a notebook have a size of its own and text a font, so an older app refuses such a backup instead of misreading it.
+Schema 6 changes no store. It lets a notebook have a size of its own and text a font, so an older app refuses such a backup instead of misreading it. Schema 7 adds templates, for the same reason.
 
 ## Records
 
@@ -22,7 +22,7 @@ type Notebook = {
   binding: 'carbon' | 'mint' | 'tomato' | 'sun' | 'rose' | 'graphite' | 'paper';   // cover colour
   picture?: 'page' | 'squiggle' | 'drop' | ...;   // cover picture, listed in core/model.js. Missing means 'page', the notebook's own first page
   size: 'a4' | 'letter' | 'wide' | 'square' | [w: number, h: number];   // default for new pages. Your own size is in points, 198 to 2,835 a side
-  paper: 'ruled' | 'grid' | 'dots' | 'split' | 'blank';
+  paper: 'ruled' | 'grid' | 'dots' | 'blank' | 'split' | 'columns' | 'thirds' | 'boxes' | 'checklist' | 'week' | 'music';
   tone: 'white' | 'canary' | 'night';
   pageIds: string[];     // reading order; the only source of truth for order
   created: number; updated: number;            // ms since 1970

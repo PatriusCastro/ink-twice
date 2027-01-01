@@ -2,13 +2,14 @@
 // a future sync server all see the same shape. See docs/DATA-MODEL.md.
 import { newId } from './ink.js';
 
-export const SCHEMA = 6; // 2 added page.background, 3 added page.objects, 4 added folders, tags, favourites, the bin and the outline, 5 added recordings, 6 added sizes of your own
+export const SCHEMA = 7; // 2 added page.background, 3 added page.objects, 4 added folders, tags, favourites, the bin and the outline, 5 added recordings, 6 added sizes of your own, 7 added templates
 export const BIN_DAYS = 30; // how long a deleted notebook can still come back
 export const SIZES = { a4: [595, 842], letter: [612, 792], wide: [842, 595], square: [700, 700] };
 export const SIDES = [198, 2835]; // the shortest and longest side of a size of your own: 70 mm to 1 m
 /** A notebook's size as [w, h]. It is a name from SIZES, or [w, h] itself. */
 export const sizeOf = (size) => (Array.isArray(size) ? size : SIZES[size]);
-export const PAPERS = ['ruled', 'grid', 'dots', 'split', 'blank'];
+export const TEMPLATES = ['split', 'columns', 'thirds', 'boxes', 'checklist', 'week', 'music']; // papers with a layout of their own
+export const PAPERS = ['ruled', 'grid', 'dots', 'blank', ...TEMPLATES];
 export const TONES = ['white', 'canary', 'night'];
 export const BINDINGS = ['carbon', 'mint', 'tomato', 'sun', 'rose', 'graphite', 'paper']; // cover colours
 export const PICTURES = ['page', 'squiggle', 'drop', 'cell', 'hand', 'flask', 'sums', 'speech', 'globe', 'column', 'music', 'planet']; // cover pictures. 'page' is the notebook's own first page

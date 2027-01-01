@@ -156,6 +156,27 @@ export function level([x0, y0, x1, y1]) {
   return [x0, y0, x1, y1];
 }
 
+/**
+ * A highlighter stroke that was meant to be straight, as the points of one that is. Null for a dot, a curve or a scribble.
+ * It follows the whole stroke, not its two ends, which often hook as the pen lands and lifts.
+ */
+export function straighten(pts) {
+  const d = gap(pts, pts.slice(-3));
+  if (d < 18) return null; // also keeps a dot out of even(), which needs some length
+  const { p, length } = even(pts), a = p[0], b = p.at(-1);
+  if (length > d * 1.2 || stray(p, a, b) > Math.max(3, Math.min(d * 0.12, 16))) return null;
+  const mx = mean(p.map((q) => q[0])), my = mean(p.map((q) => q[1]));
+  let xx = 0, xy = 0, yy = 0;
+  for (const [x, y] of p) { xx += (x - mx) ** 2; xy += (x - mx) * (y - my); yy += (y - my) ** 2; }
+  const turn = Math.atan2(2 * xy, xx - yy) / 2, [, , ux, uy] = level([0, 0, Math.cos(turn), Math.sin(turn)]);
+  const from = (a[0] - mx) * ux + (a[1] - my) * uy, to = (b[0] - mx) * ux + (b[1] - my) * uy, n = Math.ceil(Math.abs(to - from) / 4), out = [];
+  for (let i = 0; i <= n; i++) { // many points, since the lasso counts them
+    const t = from + ((to - from) * i) / n;
+    out.push(Math.round((mx + ux * t) * 100) / 100, Math.round((my + uy * t) * 100) / 100, 0.5);
+  }
+  return out;
+}
+
 function flatBase(tri) {
   for (let i = 0; i < 3; i++) {
     const j = (i + 1) % 3, [a, b] = [tri[i], tri[j]];

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { makeStroke, outline } from '../app/js/core/ink.js';
-import { SCHEMA, newNotebook, newPage, pdfPage } from '../app/js/core/model.js';
+import { PAPERS, SCHEMA, newNotebook, newPage, pdfPage } from '../app/js/core/model.js';
+import { drawPaper } from '../app/js/core/render.js';
 import { PdfPath, inkTo, pageMatrix, visibleBox } from '../app/js/core/pdf-path.js';
 import { fromBackup, makeBackup, readBackup } from '../app/js/data/backup.js';
 import { exportPdf } from '../app/js/data/export.js';
@@ -13,6 +14,19 @@ import { PDFArray, PDFDocument, PDFName, decodePDFRawStream, degrees } from '../
 await init(); // Node has no IndexedDB, so the store falls back to memory
 
 const stroke = (pts, more = {}) => makeStroke({ tool: 'ball', color: '#ff0000', size: 2, layer: 0, ...more }, pts);
+
+test('every paper stays on its page, at any size, and no two look the same', () => {
+  for (const [w, h] of [[595, 842], [842, 595], [198, 198], [198, 2835], [2835, 198]]) {
+    const seen = new Map();
+    for (const paper of PAPERS) {
+      const pen = new PdfPath();
+      drawPaper(pen, { w, h, paper, tone: 'white' });
+      const ops = pen.out.join('\n');
+      for (const [, x, y] of ops.matchAll(/^(-?[\d.]+) (-?[\d.]+) [ml]$/gm)) assert.ok(+x >= 0 && +x <= w + 1 && +y >= 0 && +y <= h, `${paper} at ${w} by ${h}: ${x}, ${y}`);
+      if (w === 595) { assert.ok(!seen.has(ops), `${paper} looks like ${seen.get(ops)}`); seen.set(ops, paper); }
+    }
+  }
+});
 
 // ---------- storage
 

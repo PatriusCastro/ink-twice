@@ -122,13 +122,13 @@ export function drawObject(ctx, o, color = o.color ?? o.style?.color, alpha = 1,
 /** From memory hides everything you could copy from, and that includes the PDF. */
 export const showsPdf = (page, mode) => !!page.background && mode !== 'memory';
 
-export function drawPaper(ctx, page, mode = 'notes') {
+export function drawPaper(ctx, page, mode = 'notes', bold = 1) { // bold thickens the lines, for pictures too small to show them
   const tone = mode === 'memory' && page.tone !== 'night' ? SECOND_SHEET : TONE[page.tone] ?? TONE.white;
   const { w, h } = page;
   ctx.fillStyle = tone.sheet;
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = ctx.fillStyle = tone.line;
-  ctx.lineWidth = 0.6;
+  ctx.lineWidth = 0.6 * bold;
   const rows = (from, to, gap, x0 = 0, x1 = w) => { for (let y = from; y <= to; y += gap) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); } };
   ctx.beginPath();
   if (page.paper === 'ruled') {
@@ -141,7 +141,7 @@ export function drawPaper(ctx, page, mode = 'notes') {
     rows(18, h, 18);
     for (let x = 18; x < w; x += 18) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
   } else if (page.paper === 'dots') {
-    for (let y = 18; y < h; y += 18) for (let x = 18; x < w; x += 18) { ctx.moveTo(x + 0.9, y); ctx.arc(x, y, 0.9, 0, 7); }
+    for (let y = 18; y < h; y += 18) for (let x = 18; x < w; x += 18) { ctx.moveTo(x + 0.9 * bold, y); ctx.arc(x, y, 0.9 * bold, 0, 7); }
     ctx.fill();
     return;
   } else if (page.paper === 'split') {
@@ -151,11 +151,42 @@ export function drawPaper(ctx, page, mode = 'notes') {
     ctx.stroke();
     ctx.beginPath();
     ctx.strokeStyle = tone.margin;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = bold;
     ctx.moveTo(cue, 0); ctx.lineTo(cue, foot);
     ctx.moveTo(0, foot); ctx.lineTo(w, foot);
-  }
+  } else if (page.paper !== 'blank') template(ctx, page, tone, rows, bold);
   ctx.stroke();
+}
+
+/** The other templates. They have no words on them: a page may be in any language. The path is left for the caller to stroke. */
+function template(ctx, { w, h, paper }, tone, rows, bold) {
+  const side = Math.min(30, w * 0.06), top = Math.min(64, h * 0.12), right = w - side, foot = h - side, gap = 14; // room for a title, less of it on a small card
+  const columns = (n) => {
+    const wide = (right - side - (n - 1) * gap * 2) / n;
+    for (let i = 0; i < n; i++) rows(top + 22, foot, 25, side + i * (wide + gap * 2), side + i * (wide + gap * 2) + wide);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.strokeStyle = tone.margin;
+    for (let i = 1; i < n; i++) { const x = side + i * (wide + gap * 2) - gap; ctx.moveTo(x, top); ctx.lineTo(x, foot); }
+  };
+  const box = (x, y, bw, bh) => { ctx.moveTo(x, y); ctx.lineTo(x + bw, y); ctx.lineTo(x + bw, y + bh); ctx.lineTo(x, y + bh); ctx.closePath(); };
+  const boxes = (across, down) => {
+    const bw = (right - side - (across - 1) * gap) / across, bh = (foot - top - (down - 1) * gap) / down;
+    ctx.lineWidth = bold;
+    for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) box(side + i * (bw + gap), top + j * (bh + gap), bw, bh);
+  };
+  if (paper === 'columns') columns(2);
+  else if (paper === 'thirds') columns(3);
+  else if (paper === 'boxes') boxes(2, 2);
+  else if (paper === 'week') boxes(2, 4); // seven days, and one for notes
+  else if (paper === 'checklist') {
+    rows(top + 24, foot, 28, side + 26, right);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.strokeStyle = tone.margin;
+    ctx.lineWidth = bold;
+    for (let y = top + 24; y <= foot; y += 28) box(side + 2, y - 14, 13, 13);
+  } else if (paper === 'music') for (let y = top; y + 28 <= foot; y += 68) rows(y, y + 28, 7, side, right);
 }
 
 /** Whole page to a canvas, used for covers, thumbnails and PNG export. pdf is its background as a bitmap, if ready. pics is as for drawInk. */

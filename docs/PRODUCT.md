@@ -21,7 +21,7 @@ A web search on 1 January 2027 showed no handwriting app with this name. That is
 | Word | Meaning |
 |---|---|
 | Notebook | A named stack of pages with a page size for new pages and a cover: a colour and a picture |
-| Page | One sheet. Has paper (ruled, grid, dots, split, blank) and a tone (white, canary, night) |
+| Page | One sheet. Has paper (ruled, grid, dots, blank, or a template such as two columns, checklist or week) and a tone (white, canary, night) |
 | Notes | The first pass. Stroke layer 0 |
 | From memory | The second pass, written on the pink sheet with the notes hidden. Stroke layer 1 |
 | Compare | Both passes together. Read only |

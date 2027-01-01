@@ -1,5 +1,5 @@
 // The shelf: notebooks and folders, the bin, and search across all of them.
-import { BINDINGS, BIN_DAYS, PAPERS, PICTURES, TONES, byName, cleanTags, newNotebook } from '../core/model.js';
+import { BINDINGS, BIN_DAYS, PICTURES, byName, cleanTags, newNotebook } from '../core/model.js';
 import { newId } from '../core/ink.js';
 import { pageToCanvas } from '../core/render.js';
 import { fromBackup, makeBackup, readBackup, toBackup } from '../data/backup.js';
@@ -390,7 +390,7 @@ export class Library {
     $('#bindings').replaceChildren(...choose('binding', BINDINGS, COVER_NAMES, (b, v) => { b.dataset.binding = v; }));
     $('#pictures').replaceChildren(...choose('picture', PICTURES, PICTURE_NAMES, (b, v) => { b.innerHTML = picture(v); }));
     wear();
-    $('#papers').replaceChildren(paperPicker(PAPERS, TONES, pickd, (c) => Object.assign(pickd, c)));
+    $('#papers').replaceChildren(paperPicker(pickd, (c) => Object.assign(pickd, c)));
     $('#cancel').onclick = () => d.close();
     d.querySelector('form').onsubmit = async (e) => {
       e.preventDefault();

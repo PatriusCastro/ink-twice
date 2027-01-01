@@ -91,7 +91,7 @@ exportPdf(book, pages, { range, pass: 'notes' | 'memory' | 'both' }): Promise<Bl
 
 ## Phase 3. Objects (built)
 
-**Known limits.** Not yet tested on a physical iPad. Shapes have no fill. The highlighter does not snap to shapes. Tape in an exported PDF covers what is under it but does not remove it, so do not use it to hide secrets. The plan below is as written before building. Where the result differs, see D13 to D17 in `ARCHITECTURE.md`.
+**Known limits.** Not yet tested on a physical iPad. Shapes have no fill. The highlighter straightens lines but does not snap to shapes. Tape in an exported PDF covers what is under it but does not remove it, so do not use it to hide secrets. The plan below is as written before building. Where the result differs, see D13 to D17 in `ARCHITECTURE.md`.
 
 **Goal.** Put things other than ink on a page, and treat them like ink.
 

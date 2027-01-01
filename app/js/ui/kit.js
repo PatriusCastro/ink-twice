@@ -1,6 +1,6 @@
 // Small shared UI pieces: element helper, popover, toast, paper picker.
 import { drawPaper } from '../core/render.js';
-import { SIDES, SIZES, sizeOf } from '../core/model.js';
+import { PAPERS, SIDES, SIZES, TEMPLATES, TONES, sizeOf } from '../core/model.js';
 import { label } from './icons.js';
 import { prefs } from './platform.js';
 
@@ -79,10 +79,9 @@ export function toast(text, action, fn) {
   gone = setTimeout(() => (box.hidden = true), action ? 7000 : 3600);
 }
 
-const PAPER_NAMES = { ruled: 'Ruled', grid: 'Grid', dots: 'Dots', split: 'Cue and summary', blank: 'Blank' };
+const PAPER_NAMES = { ruled: 'Ruled', grid: 'Grid', dots: 'Dots', blank: 'Blank', split: 'Cue and summary', columns: 'Two columns', thirds: 'Three columns', boxes: 'Four boxes', checklist: 'Checklist', week: 'Week', music: 'Music' };
 const TONE_NAMES = { white: 'White', canary: 'Canary', night: 'Night' };
 
-/** Two rows of swatches drawn with the real paper renderer, so they can't drift from the page. */
 /** A few buttons of which one is on. */
 export function choice(label, options, value, set) {
   const box = el('fieldset', 'choice');
@@ -132,26 +131,31 @@ export function sizePicker(value, least = [0, 0]) {
   return { box, read: () => (list.value === 'own' ? [w, h].map((v) => Math.round(v * 100) / 100) : list.value) };
 }
 
-export function paperPicker(papers, tones, value, onChange) {
+/** Swatches drawn with the real paper renderer, so they can't drift from the page. */
+export function paperPicker(value, onChange) {
   const state = { paper: value.paper, tone: value.tone }, box = el('div', 'papers');
   const draw = () => {
-    const row = (list, key, names) => {
+    const row = (title, list, key, names) => {
       const r = el('div', 'row');
+      r.setAttribute('role', 'group');
+      r.ariaLabel = title;
       for (const v of list) {
         const b = el('button', 'paper'), c = el('canvas'), look = { ...state, [key]: v, w: 240, h: 305 };
         b.type = 'button';
         c.width = 132; c.height = 168;
         const ctx = c.getContext('2d');
         ctx.scale(0.55, 0.55);
-        drawPaper(ctx, look);
+        drawPaper(ctx, look, 'notes', 4);
         b.ariaPressed = state[key] === v;
         b.append(c, el('span', '', names[v]));
         b.onclick = () => { state[key] = v; onChange({ [key]: v }); draw(); };
         r.append(b);
       }
-      return r;
+      return [el('small', '', title), r];
     };
-    box.replaceChildren(row(papers, 'paper', PAPER_NAMES), row(tones, 'tone', TONE_NAMES));
+    const had = box.contains(document.activeElement) && document.activeElement.textContent;
+    box.replaceChildren(...row('Plain', PAPERS.filter((p) => !TEMPLATES.includes(p)), 'paper', PAPER_NAMES), ...row('Templates', TEMPLATES, 'paper', PAPER_NAMES), ...row('Colour', TONES, 'tone', TONE_NAMES));
+    if (had) [...box.querySelectorAll('button')].find((b) => b.textContent === had)?.focus(); // the keyboard stays where it was
   };
   draw();
   return box;

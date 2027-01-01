@@ -69,7 +69,7 @@ The stage calls `preventDefault` on touch events. Without that, iPadOS can hold 
 
 ## Hold for a clean shape
 
-Rest the pen for half a second at the end of a pen or ballpoint stroke and `recognise(pts)` in `core/shapes.js` looks at it. If it is sure, the stroke becomes a line, arrow, triangle, rectangle or ellipse, which follows the nib until the pen lifts. If not, the ink stays as written. The highlighter does not snap.
+Rest the pen for half a second at the end of a pen or ballpoint stroke and `recognise(pts)` in `core/shapes.js` looks at it. If it is sure, the stroke becomes a line, arrow, triangle, rectangle or ellipse, which follows the nib until the pen lifts. If not, the ink stays as written. The highlighter does not snap to shapes, see below.
 
 It runs once, after the pen stops, and never while it moves. Every test in it leans towards "not sure", because a wrong guess ruins handwriting. Anything under 42 pt across is left alone: most handwriting is smaller, and an O must stay an O.
 
@@ -78,6 +78,10 @@ Measured on writers kept out of the tuning: 90% or more of each shape snaps, and
 - [$1 Unistroke Recognizer](https://depts.washington.edu/acelab/proj/dollar/index.html) gesture logs, University of Washington.
 - [Quick, Draw!](https://github.com/googlecreativelab/quickdraw-dataset), Google, CC BY 4.0. Scaled and thinned here.
 - UJI Pen Characters, version 2, from the UCI Machine Learning Repository.
+
+## Straight highlighting
+
+When the pen lifts from a highlighter stroke, `straighten(pts)` in `core/shapes.js` decides whether it was meant to be straight. It must be at least 18 pt long, hardly longer than the way between its ends, and never stray more than 12% of that, or 16 pt. Then the best line through the whole stroke takes its place, level if it is within 4 degrees. Curves, loops and dots stay as drawn. It is on unless switched off in the highlighter's menu, and it leaves ruler lines alone.
 
 ## The ruler
 
