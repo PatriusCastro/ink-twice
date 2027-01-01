@@ -16,6 +16,7 @@
         files.js            the progress dialog, and handing over finished files
         account.js          signing in, the account page, making share links
         viewer.js           a notebook someone shared, to look at
+        tabs.js             the open notebooks, and going from one to another
         art.js              cover pictures and the pens in the tray, as SVG
         kit.js, icons.js    small shared pieces
         platform.js         the only file that knows where the app runs
@@ -34,6 +35,7 @@
       js/core/              imports only core
         ink.js              samples to strokes, strokes to outlines
         render.js           pages to a 2D context
+        colour.js           contrast, page lines and the screen colour
         select.js           eraser and lasso tests
         objects.js          text boxes, pictures, shapes, tape and links: making, moving, hit tests
         shapes.js           turns a rough stroke into a clean shape, or declines

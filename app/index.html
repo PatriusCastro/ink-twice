@@ -42,6 +42,7 @@
       <p id="note"></p>
       <button id="backupall" data-icon="backup">Back up everything</button>
       <button id="restore" data-icon="restore">Restore a backup</button>
+      <button id="screen" data-icon="palette">Screen colour</button>
       <button id="install" data-icon="install" hidden>Install app</button>
       <button id="bin" hidden></button>
     </div>
@@ -53,6 +54,7 @@
 </main>
 
 <main id="editor" hidden>
+  <nav id="books" aria-label="Open notebooks"><div></div><button id="opentab" aria-label="Open another notebook"></button></nav>
   <header>
     <button id="back" aria-label="Back to notebooks"></button>
     <input id="title" aria-label="Notebook name" autocomplete="off" spellcheck="false">
@@ -69,6 +71,7 @@
   <div id="stage">
     <canvas id="base"></canvas>
     <canvas id="live" aria-label="Page. Write here."></canvas>
+    <div id="adders"></div>
     <textarea id="typing" aria-label="Text" spellcheck="false" autocapitalize="sentences" hidden></textarea>
     <div id="ruler" hidden><i data-end="-1"></i><output id="angle"></output><i data-end="1"></i></div>
     <div id="sel" hidden><i class="turn"></i><i class="wide"></i></div>

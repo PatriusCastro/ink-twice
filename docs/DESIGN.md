@@ -30,6 +30,8 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 | hot | `#d4145a` | `#ff7aa8` | Focus and the chosen swatch. Second-pass ink in Compare is always `#d4145a` |
 | memory sheet | `#ffe9f1` | same | Paper in From memory. Also in `render.js`, keep both the same |
 
+**A screen colour of your own.** It replaces ground and desk, and is kept on the device, not synced. `screenColours()` in `core/colour.js` picks the day or night values that suit it, makes words stronger where they need it, and gives buttons its hue on a dark one. All words keep a contrast of 4.5 to 1, and a test checks that. From memory keeps its blush, so that you can tell where you are.
+
 **Covers.** Seven colours and twelve pictures. Each colour sets `--cover`, `--on` (text), `--main`, `--tint` and `--pop`, and the pictures in `art.js` use only those, so every picture works on every colour. "First page" shows the notebook's own page. PDFs and notebooks from before the covers use it.
 
 **Type.** Gabarito for everything, 400 to 800, with system fallbacks. 17 px for reading, never under 14 px.
@@ -39,6 +41,7 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 ## Layout
 
 - The tray is at the left edge, or the right by choice, so the writing hand does not cover it. Its barrels carry their names on wide screens and only the tips show on narrow ones. On phones it lies along the bottom and the pens stand up.
+- Open notebooks are tabs across the top, each with the colour of its cover. The one you are in runs into the bar below. Closing a tab never touches the notebook. A phone shows them from the second notebook on. Plus lists the latest notebooks that are not open.
 - The three views are tabs on the paper because they are the product's main idea. Paper starts right under them.
 - On screens 1080 px wide or more, the hint and the pager sit beside the paper, and the page is sized to leave them room. Below that the hint is a strip in the sheet's colour. `resize()` in `editor.js` holds the same numbers as `styles.css`.
 - New notebook is the first tile on the shelf, then folders, then notebooks. Backups and the bin are last.
@@ -53,6 +56,7 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 - Each new tool explains itself once, in one message, the first time it is chosen.
 - Tap a tool to choose it. Tap it again for all its colours and its width.
 - Panels float over the paper and never resize it.
+- Add page sits under every page. Between two pages it shows only where there is room, so it never covers ink. The space between pages is set in the More menu and kept on the device.
 
 ## Rules
 

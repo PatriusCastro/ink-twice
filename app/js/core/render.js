@@ -1,5 +1,6 @@
 // Draws a page onto any 2D context. The caller sets the transform so that one
 // unit equals one page point.
+import { isDark, mix } from './colour.js';
 import { INKS, outline } from './ink.js';
 import { readPaper } from './model.js';
 import { boundsOf, mover, overlaps } from './geometry.js';
@@ -13,13 +14,12 @@ const TONE = {
 };
 export const SECOND_SHEET = { sheet: '#ffe9f1', line: '#f0b9cc', margin: '#c96d8b' };
 
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const mix = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+
 /** The colours of a page: { sheet, line, margin, dark }. For a colour of your own the lines are worked out from it, so that they show on any. */
 export function toneOf(tone, mode = 'notes') {
   let t = TONE[tone] ?? TONE.white;
   if (tone?.[0] === '#') {
-    const [r, g, b] = rgb(tone).map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)), dark = 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18; // where white writing reads better than black
+    const dark = isDark(tone);
     t = { sheet: tone, line: mix(tone, dark ? '#a9b6ff' : '#1d2b6b', 0.24), margin: mix(tone, dark ? '#ff8fb1' : '#d4145a', 0.45), dark };
   }
   return mode === 'memory' && !t.dark ? SECOND_SHEET : t;

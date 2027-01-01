@@ -120,6 +120,20 @@ test('the paper cannot be lost off screen', () => {
   assert.deepEqual(c.visible(), [1]);
 });
 
+test('the space between pages changes round the page you are on, and leaves room at the end', () => {
+  const c = new Camera(), pages = Array.from({ length: 5 }, () => ({ w: 595, h: 842 })), top = (i) => c.toScreen(0, c.frames[i].y).y;
+  c.layout(pages); c.resize(800, 600); c.showPage(3);
+  const was = top(3);
+  c.space(120, pages);
+  assert.equal(c.frames[1].y, 842 + 120);
+  assert.ok(Math.abs(top(3) - was) < 1e-9);
+  c.space(0, pages);
+  assert.equal(c.height, 5 * 842);
+  assert.ok(Math.abs(top(3) - was) < 1e-9);
+  c.foot = 64; c.pan(0, -99999); c.settle();
+  assert.ok(600 - c.toScreen(0, c.height).y >= 64, 'the last button can be reached');
+});
+
 test('backup round trip gives new ids and the same ink', () => {
   const sets = samples(), back = fromBackup(toBackup(sets));
   assert.equal(back.length, 2);

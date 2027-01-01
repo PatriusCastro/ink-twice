@@ -3,7 +3,7 @@
 // screen = (world - camera) * zoom, in CSS pixels.
 import { clamp } from './geometry.js';
 
-export const GAP = 26;
+export const GAP = 40, GAPS = [0, 160]; // the usual space between pages, and the least and most of your own
 export const MIN_ZOOM = 0.3, MAX_ZOOM = 8;
 
 /**
@@ -29,6 +29,8 @@ export class Camera {
     this.inset = { left: 0, right: 0, top: 0, bottom: 0 };
     this.frames = [];
     this.width = 1; this.height = 1;
+    this.gap = GAP;
+    this.foot = 0; // room kept under the last page, in CSS pixels
   }
 
   layout(pages) {
@@ -36,10 +38,19 @@ export class Camera {
     this.width = Math.max(1, ...pages.map((p) => p.w));
     this.frames = pages.map((p) => {
       const f = { x: -p.w / 2, y, w: p.w, h: p.h };
-      y += p.h + GAP;
+      y += p.h + this.gap;
       return f;
     });
-    this.height = Math.max(1, y - GAP);
+    this.height = Math.max(1, y - this.gap);
+  }
+
+  /** Changes the space between pages. The page in the middle of the screen stays where it is. */
+  space(gap, pages) {
+    const i = this.current(), y = this.frames[i].y;
+    this.gap = gap;
+    this.layout(pages);
+    this.y += this.frames[i].y - y;
+    this.settle();
   }
 
   resize(vw, vh) { this.vw = vw; this.vh = vh; }
@@ -73,8 +84,9 @@ export class Camera {
     const roomW = w - left - right, roomH = h - top - bottom;
     if (this.width + 2 * m <= roomW) this.x = -left - roomW / 2;
     else this.x = clamp(this.x, -half - m - left, half + m - w + right);
-    if (this.height + 2 * m <= roomH) this.y = -top - m;
-    else this.y = clamp(this.y, -m - top, this.height + m - h + bottom);
+    const foot = this.foot / z;
+    if (this.height + foot + 2 * m <= roomH) this.y = -top - m;
+    else this.y = clamp(this.y, -m - top, this.height + foot + m - h + bottom);
     return this.x !== x || this.y !== y;
   }
 

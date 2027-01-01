@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { makeStroke, outline } from '../app/js/core/ink.js';
 import { COLUMNS, PAPERS, SCHEMA, isPaper, isTone, newNotebook, newPage, paperName, pdfPage, readPaper } from '../app/js/core/model.js';
+import { contrast, screenColours } from '../app/js/core/colour.js';
 import { drawPaper, toneOf } from '../app/js/core/render.js';
 import { PdfPath, inkTo, pageMatrix, visibleBox } from '../app/js/core/pdf-path.js';
 import { fromBackup, makeBackup, readBackup } from '../app/js/data/backup.js';
@@ -54,8 +55,7 @@ test('column lines may have a colour and width of their own, and nothing odd get
 });
 
 test('a page colour of your own keeps its lines easy to see and not too strong, light or dark', () => {
-  const light = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  assert.equal(Math.round(contrast('#ffffff', '#767676') * 100), 454); // a known value
   for (const sheet of ['#ffffff', '#fbf1de', '#e0f3e4', '#15171f', '#000000', '#ff0000', '#0000ff', '#808080', '#767676', '#00ff00', '#7a5230']) {
     const t = toneOf(sheet), c = contrast(t.sheet, t.line);
     assert.ok(isTone(t.line) && isTone(t.margin), sheet);
@@ -64,6 +64,14 @@ test('a page colour of your own keeps its lines easy to see and not too strong, 
   }
   assert.ok(toneOf('#15171f', 'memory').dark && !toneOf('#fbf1de', 'memory').dark);
   for (const v of ['red', '#fff', '#FFFFFF', '#ffffff0', 'constructor', '', null, 7]) assert.ok(!isTone(v), String(v));
+});
+
+test('words can be read on a screen of any colour, and on its buttons', () => {
+  const steps = ['00', '33', '66', '77', '99', 'cc', 'ff'];
+  for (const r of steps) for (const g of steps) for (const b of steps) {
+    const hex = `#${r}${g}${b}`, { dark, vars: { ink, soft, card = '#ffffff', tint = '#e6eefa' } } = screenColours(hex);
+    for (const [words, on] of [[ink, hex], [soft, hex], [ink, card], [soft, card], [ink, tint]]) assert.ok(contrast(words, on) >= 4.5, `${words} on ${on}, screen ${hex}, dark ${dark}: ${contrast(words, on)}`);
+  }
 });
 
 // ---------- storage

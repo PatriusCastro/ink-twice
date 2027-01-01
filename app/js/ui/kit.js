@@ -1,6 +1,7 @@
 // Small shared UI pieces: element helper, popover, toast, paper picker.
+import { screenColours } from '../core/colour.js';
 import { drawPaper, toneOf } from '../core/render.js';
-import { LINE_WIDTHS, PLAIN, SIDES, SIZES, TEMPLATES, TONES, paperName, readPaper, sizeOf } from '../core/model.js';
+import { LINE_WIDTHS, PLAIN, SIDES, SIZES, TEMPLATES, TONES, isTone, paperName, readPaper, sizeOf } from '../core/model.js';
 import { label } from './icons.js';
 import { prefs } from './platform.js';
 
@@ -134,6 +135,45 @@ export function sizePicker(value, least = [0, 0]) {
   return { box, read: () => (list.value === 'own' ? [w, h].map((v) => Math.round(v * 100) / 100) : list.value) };
 }
 
+/** Dots for some colours and a mixer for the rest. list is of [colour, name], and pick gets the colour of a dot. */
+function colourPicker(title, list, mixing, pick) {
+  const dots = el('div', 'row'), mix = el('label', 'mix', mixing), input = el('input');
+  dots.setAttribute('role', 'group');
+  dots.ariaLabel = title;
+  for (const [c, name] of list) {
+    const b = el('button', 'ink');
+    b.type = 'button';
+    b.ariaLabel = b.title = name;
+    b.onclick = () => pick(c);
+    dots.append(b);
+  }
+  input.type = 'color';
+  mix.append(input);
+  return { dots, mix, input, show: (now, own) => { [...dots.children].forEach((b, i) => { b.style.setProperty('--c', list[i][0] ?? own); b.ariaPressed = list[i][0] === now; }); input.value = now ?? own; } };
+}
+
+const SCREENS = { '#eadfcb': 'Sand', '#f6d3dd': 'Rose', '#cfe3d2': 'Sage', '#dcd2f2': 'Lilac', '#d9dde3': 'Grey', '#2b313c': 'Slate', '#16352b': 'Forest', '#33193a': 'Plum', '#0d0d0f': 'Black' };
+const bars = [...(globalThis.document?.querySelectorAll('meta[name=theme-color]') ?? [])].map((m) => [m, m.content]);
+const ownScreen = () => { const c = prefs.get('screen', null); return isTone(c) && c[0] === '#' ? c : null; };
+
+/** Gives the screen round the page and the shelf the colour chosen on this device. Without one it follows the device's day and night. */
+export function paintScreen() {
+  const color = ownScreen(), { style } = document.documentElement, { dark, vars } = color ? screenColours(color) : { vars: {} };
+  for (const name of Object.keys(screenColours('#000000').vars)) if (vars[name]) style.setProperty('--' + name, vars[name]); else style.removeProperty('--' + name);
+  style.colorScheme = color ? (dark ? 'dark' : 'light') : '';
+  for (const [m, usual] of bars) m.content = color ?? usual;
+}
+
+export function screenMenu(at) {
+  const box = el('div', 'inkmenu screens'), set = (c) => { prefs.set('screen', c); paintScreen(); draw(); };
+  const pick = colourPicker('Screen colours', Object.entries(SCREENS), 'Mix a colour', set), normal = item('again', 'Back to normal', () => set(null));
+  pick.input.oninput = () => set(pick.input.value);
+  const draw = () => { const c = ownScreen(); pick.show(c, '#c3dafb'); normal.hidden = !c; };
+  box.append(el('strong', '', 'Screen colour'), pick.dots, pick.mix, normal, el('small', '', 'For the shelf and the space round your pages, on this device.'));
+  draw();
+  menu.open(at, box);
+}
+
 /** Swatches drawn with the real paper renderer, so they can't drift from the page. */
 export function paperPicker(value, onChange) {
   const state = { paper: value.paper, tone: value.tone }, box = el('div', 'papers'), above = el('div'), line = el('div'), below = el('div'), page = el('div');
@@ -143,21 +183,10 @@ export function paperPicker(value, onChange) {
 
   // These are never rebuilt, or a finger would lose the slider. The pictures follow at once, and the page changes when you let go, as one step to undo.
   const live = (input, key, change) => { input.oninput = () => { Object.assign(state, change()); draw(); }; input.onchange = () => onChange({ [key]: state[key] }); };
-  const colours = (title, list, mixing, key, change) => { // list is of [colour, name]
-    const dots = el('div', 'row'), mix = el('label', 'mix', mixing), input = el('input');
-    dots.setAttribute('role', 'group');
-    dots.ariaLabel = title;
-    for (const [c, name] of list) {
-      const b = el('button', 'ink');
-      b.type = 'button';
-      b.ariaLabel = b.title = name;
-      b.onclick = () => set(change(c));
-      dots.append(b);
-    }
-    input.type = 'color';
-    live(input, key, () => change(input.value));
-    mix.append(input);
-    return { dots, mix, show: (now, own) => { [...dots.children].forEach((b, i) => { b.style.setProperty('--c', list[i][0] ?? own); b.ariaPressed = list[i][0] === now; }); input.value = now ?? own; } };
+  const colours = (title, list, mixing, key, change) => {
+    const p = colourPicker(title, list, mixing, (c) => set(change(c)));
+    live(p.input, key, () => change(p.input.value));
+    return p;
   };
   const lines = colours('Colour of the column lines', [[undefined, 'The paper\'s own'], ...INK.slice(0, 6).map((c, i) => [c, INK_NAMES[i]])], 'Mix a line colour', 'paper', (color) => named({ color }));
   const sheets = colours('More page colours', Object.entries(PAGE), 'Mix a page colour', 'tone', (tone) => ({ tone }));

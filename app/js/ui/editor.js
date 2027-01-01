@@ -1,5 +1,5 @@
 // The writing screen: owns the open notebook, the camera, the tools and undo.
-import { Camera, MAX_ZOOM, Pace } from '../core/camera.js';
+import { Camera, GAP, GAPS, MAX_ZOOM, Pace } from '../core/camera.js';
 import { clamp, mover, overlaps, unionBounds } from '../core/geometry.js';
 import { FEEL, INKS, StrokeBuilder, isInk, makeStroke, newId } from '../core/ink.js';
 import { History, SIZES, contents, listOutline, newPage, sizeOf, webAddress } from '../core/model.js';
@@ -22,7 +22,7 @@ import { Pictures, picturesFor, takePicture, textPicture } from './pictures.js';
 import { openWeb, prefs } from './platform.js';
 import { Ruler } from './ruler.js';
 import { Sound } from './sound.js';
-import { $, INK, INK_NAMES, ask, choice, el, item, menu, paperPicker, sizePicker, toast } from './kit.js';
+import { $, INK, INK_NAMES, ask, choice, el, item, menu, paperPicker, screenMenu, sizePicker, toast } from './kit.js';
 
 
 const GLOW = ['#ffd400', '#ff8fb1', '#5fd6a4', '#7fc1ff', '#ff9a4d'];
@@ -72,6 +72,9 @@ export class Editor {
     this.base = $('#base');
     this.live = $('#live');
     this.cam = new Camera();
+    this.cam.gap = clamp(+prefs.get('gap', GAP) || 0, ...GAPS);
+
+    this.adders = new Map();
     this.pace = new Pace();
     const kept = prefs.get('tools', {});
     this.tools = Object.fromEntries(Object.entries(DEFAULTS).map(([id, t]) => [id, { ...t, ...kept[id] }])); // tools gain settings over time
@@ -150,13 +153,15 @@ export class Editor {
     this.cam.settle();
   }
 
-  async close() {
+  /** Saves and leaves, for the shelf or for another notebook. False if it had to stay, because ink could not be saved. */
+  async close(toShelf = true) {
     this.deselect();
     await this.sound.close();
     const at = this.cam.current();
     if (at !== this.book.lastPage) { this.book.lastPage = at; this.bookDirty = true; }
 
     await this.flush();
+    if (!toShelf && this.dirty.size && await store.getBook(this.book.id)) { await this.sound.open(this.book); return false; }
     if (this.trash.size) await store.save({ dropPages: [...this.trash] }).catch(() => {});
     this.togglePanel(false);
     this.clearPanel();
@@ -167,7 +172,7 @@ export class Editor {
     this.proxies.clear();
     this.root.hidden = true;
     this.book = null;
-    return this.onClose();
+    return toShelf ? this.onClose() : true;
   }
 
   touch(page) {
@@ -323,6 +328,7 @@ export class Editor {
     const wide = innerWidth >= 1080 && innerHeight >= 620, side = innerWidth > 640, left = prefs.get('side', 'left') === 'left';
     const tray = wide ? 196 : side ? 108 : 0, rest = wide ? 250 : 0;
     this.cam.inset = { left: left ? tray : rest, right: left ? rest : tray, top: -18, bottom: side ? 0 : 84 }; // -18: paper meets its tabs
+    this.cam.foot = wide ? 64 : 124; // for the last Add page, clear of the pager
     this.input.resize();
     if (keep && this.pages.length) { if (keep.fit) this.cam.showPage(keep.i, this.cam.fitZoom()); else this.cam.settle(); }
     this.redraw();
@@ -337,6 +343,7 @@ export class Editor {
       this.paintLive();
       this.placeSelection();
       this.placeTyping();
+      this.placeAdders();
       this.status();
       this.tend();
     });
@@ -1290,6 +1297,29 @@ export class Editor {
     this.sync();
   }
 
+  /** An Add page button under each page in view. Between pages it needs room, so that it never covers ink. */
+  placeAdders() {
+    const { cam, adders } = this, seen = cam.visible(), want = new Map();
+    const mid = cam.toScreen(0, 0).x;
+    if (this.mode !== 'compare') for (let i = Math.max(0, (seen[0] ?? 0) - 1); i <= (seen.at(-1) ?? -1); i++) {
+      const last = i === this.pages.length - 1, room = last ? 56 : cam.gap * cam.z, y = cam.toScreen(0, cam.frames[i].y + cam.frames[i].h).y;
+      if (room >= 30 && y > -room && y < cam.vh) want.set(i, [y + room / 2 + (last ? 4 : 0), Math.min(44, room - 4)]);
+    }
+    for (const [i, b] of adders) if (!want.has(i)) { b.remove(); adders.delete(i); }
+    for (const [i, [y, h]] of want) {
+      let b = adders.get(i);
+      if (!b) {
+        adders.set(i, (b = el('button')));
+        b.innerHTML = label('plus', 'Add page');
+        b.ariaLabel = `Add page after page ${i + 1}`;
+        b.onclick = (e) => { if (!this.input.palm(e)) this.addPage(i); }; // a hand that rests here while you write adds nothing
+        $('#adders').append(b);
+      }
+      b.style.height = h + 'px';
+      b.style.transform = `translate(${mid}px, ${y}px) translate(-50%, -50%)`;
+    }
+  }
+
   addPage(after = this.cam.current()) {
     const page = newPage(this.book, this.pages[after]);
     this.setPages(this.pages.toSpliced(after + 1, 0, page), after + 1);
@@ -1396,6 +1426,7 @@ export class Editor {
     $('#prev').onclick = () => this.go(this.cam.current() - 1);
     $('#next').onclick = () => this.go(this.cam.current() + 1);
     $('#addpage').onclick = () => this.addPage();
+    $('#adders').addEventListener('wheel', (e) => this.input.wheel(e), { passive: false }); // the page scrolls on under the mouse
     $('#zoom').onclick = () => { const f = this.cam.fitZoom(); this.zoomTo(Math.abs(this.cam.z - f) < 0.02 ? f * 2 : f); };
     $('#markbtn').innerHTML = icon('mark');
     $('#markbtn').onclick = (e) => this.markPage(e.currentTarget);
@@ -1524,6 +1555,7 @@ export class Editor {
     if (plain) box.append(el('strong', '', 'Paper for this page'), paperPicker(page, (c) => this.setPaper(c)));
     const list = el('div', 'items');
     if (plain) list.append(item('size', 'Page size', () => this.askSize(page)));
+    list.append(item('palette', 'Screen colour', () => screenMenu(at)));
     if (this.clip) list.append(item('paste', 'Paste', () => this.paste()));
     if (navigator.clipboard?.read && this.mode !== 'compare') list.append(item('paste', 'Paste a picture', () => this.pastePicture()));
     list.append(
@@ -1538,6 +1570,11 @@ export class Editor {
     box.append(
       choice('One finger', [['auto', 'Auto'], ['draw', 'Writes'], ['move', 'Moves page']], prefs.get('finger', 'auto'), (v) => prefs.set('finger', v)),
       choice('Tools on the', [['left', 'Left'], ['right', 'Right']], prefs.get('side', 'left'), (v) => { prefs.set('side', v); this.sync(); this.resize(); }));
+    const space = el('label', 'slide', 'Space between pages'), range = el('input');
+    Object.assign(range, { type: 'range', min: GAPS[0], max: GAPS[1], step: 4, value: this.cam.gap });
+    range.oninput = () => { prefs.set('gap', +range.value); this.cam.space(+range.value, this.pages); this.redraw(); };
+    space.append(range);
+    box.append(space);
     const when = this.savedAt?.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     box.append(el('small', '', !store.status.durable ? 'Not saving: this browser is blocking storage.' : when ? `Saved on this device at ${when}` : 'Everything is saved on this device'));
     menu.open(at, box);

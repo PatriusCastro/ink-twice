@@ -9,7 +9,7 @@ import { Backdrop } from './backdrop.js';
 import { handOver, isPdf, takePdf, unsaved, withProgress } from './files.js';
 import { Find } from './find.js';
 import { icon, label } from './icons.js';
-import { $, ask, el, item, menu, paperPicker, sizePicker, toast } from './kit.js';
+import { $, ask, el, item, menu, paperPicker, screenMenu, sizePicker, toast } from './kit.js';
 import { picturesFor } from './pictures.js';
 import { canShare, shareBook } from './account.js';
 import { framed, installed, onInstallable, prefs } from './platform.js';
@@ -54,6 +54,7 @@ export class Library {
     $('#restore').onclick = () => $('#file').click();
     $('#file').onchange = (e) => this.restore(e.target);
     $('#backupall').onclick = async () => this.backup((await store.allNotebooks()).filter((b) => !b.deletedAt), 'Ink Twice, everything');
+    $('#screen').onclick = (e) => screenMenu(e.currentTarget);
     const note = $('#note');
     const ipad = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
     onInstallable((install) => { $('#install').hidden = !install; $('#install').onclick = install; });
