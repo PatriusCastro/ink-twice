@@ -7,9 +7,25 @@ export class Clock {
   constructor() { this.past = []; this.since = null; }
   get running() { return this.since !== null; }
   start(at) { this.since ??= at; }
+  /** The sound began later than start() thought. Not before then, and not once there was a pause. */
+  began(at) { if (this.running && !this.past.length) this.since = Math.max(this.since, at); }
   pause(at) { this.past = this.spans(at); this.since = null; }
   /** Every span so far, the running one cut at this moment. */
   spans(at) { return this.running ? [...this.past, { at: this.since, offset: lengthOf(this.past), length: Math.max(0, at - this.since) }] : this.past; }
+}
+
+/**
+ * Works out when sound really began, from a start event that may itself be late because the page was busy.
+ * Call tick() every few ms while waiting. The event cannot have been waiting while the page was free, so the last
+ * moment it was free is the soonest the event can have come.
+ */
+export class Wait {
+  constructor(at) { this.last = this.calm = this.free = at; }
+  tick(now) {
+    if (now - this.last > 40) this.calm = now; // the page was busy until now
+    if (now - this.calm > 30) this.free = now; // free long enough that nothing can still be queued
+    this.last = now;
+  }
 }
 
 export const lengthOf = (spans) => { const last = spans.at(-1); return last ? last.offset + last.length : 0; };

@@ -160,6 +160,8 @@ Add to this list; do not rewrite history.
 
 **D41. A share shows less than the owner sees.** The server leaves out erased ink, deleted pages, recordings, tags, folder names and everything written from memory. The viewer keeps nothing on the device it runs on. It asks again every 20 seconds, so a link that is turned off goes blank by then.
 
+**D42. The first recording of a visit starts late, and the clock knows.** Adds to D26. In Chrome the first `start()` after the app opens takes 0.8 to 0.9 seconds to begin, and later ones about 20 ms. Nothing said in that gap is recorded. Ink used to be that far off, because a missing start looked like a missing end. Now the clock moves to the start event, but only as far as the page was free to hear it, see `Wait` in `core/sound.js`. Measured after: within 0.1 seconds, on a busy page too. Safari may send its event at another moment, so check 45 in `IPAD-TEST.md` matters.
+
 ## Budgets
 
 | What | Target |

@@ -3,7 +3,20 @@ import { test } from 'node:test';
 import { makeStroke } from '../app/js/core/ink.js';
 import { newNotebook } from '../app/js/core/model.js';
 import { eachThing } from '../app/js/core/render.js';
-import { Clock, cleanSpans, clockText, fit, lengthOf, soundAt } from '../app/js/core/sound.js';
+import { Clock, Wait, cleanSpans, clockText, fit, lengthOf, soundAt } from '../app/js/core/sound.js';
+
+test('a late start is believed only as far as the page was free to hear of it', () => {
+  const free = (busy, until) => { const w = new Wait(1000); for (let t = 1000; t < 1000 + until; t += 4) if (!busy.some(([a, b]) => t >= 1000 + a && t < 1000 + b)) w.tick(t); return w.free - 1000; };
+  assert.ok(Math.abs(free([], 920) - 920) < 8, 'a calm page: the event is right');
+  assert.equal(free([[0, 400]], 408), 0, 'busy from the start: the event says nothing');
+  assert.ok(Math.abs(free([[600, 1000]], 1004) - 600) < 8, 'busy when it came: some time after the page was last free');
+  const c = new Clock();
+  c.start(1000); c.began(930); assert.equal(c.spans(3000)[0].at, 1000, 'never before the call');
+  c.began(1850);
+  assert.deepEqual(c.spans(3000), [{ at: 1850, offset: 0, length: 1150 }]);
+  c.pause(3000); c.start(4000); c.began(4500);
+  assert.deepEqual(c.spans(5000), [{ at: 1850, offset: 0, length: 1150 }, { at: 4000, offset: 1150, length: 1000 }], 'a pause is not a start');
+});
 import { fromBackup, makeBackup, readBackup } from '../app/js/data/backup.js';
 import { finish, keep, recover, soundKind } from '../app/js/data/sound.js';
 import * as store from '../app/js/data/store.js';

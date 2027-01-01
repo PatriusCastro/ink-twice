@@ -71,7 +71,7 @@ Open the app from the Home Screen for these. Safari behaves differently.
 42. Tap the microphone, then Record. The reminder shows once. Allow the microphone. The counter turns red and counts.
 43. Write half a page while talking. Does the pen feel the same as without recording?
 44. Pause, write a line, go on, stop. Play it. Pale ink darkens as you hear what you said.
-45. Tap a word with the Pencil, then another with a finger. You hear the moment from just before each.
+45. Tap a word with the Pencil, then another with a finger. You hear the moment from just before each. Do this on the first recording after opening the app, and count aloud from the moment you tap Record. Is a number missing at the start?
 46. While recording, go to the Home Screen for 20 seconds and come back. Within about ten seconds the app says that recording stopped, or it is still counting. Play it and check that the ink still fits.
 47. While recording, have someone call you, or start a FaceTime call. It pauses or stops, and says so.
 48. While recording, leave the iPad alone for longer than its auto-lock time. The screen stays on. Then lock it with the button and unlock. Same as 46.

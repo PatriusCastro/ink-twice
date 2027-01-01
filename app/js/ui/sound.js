@@ -1,7 +1,7 @@
 // Recording and playback for the open notebook: the red counter in the top bar, the
 // list of recordings, and the player. Ink follows the sound through pale().
 import { newId } from '../core/ink.js';
-import { Clock, clockText, fit, lengthOf, soundAt } from '../core/sound.js';
+import { Clock, Wait, clockText, fit, lengthOf, soundAt } from '../core/sound.js';
 import { finish, hold, keep } from '../data/sound.js';
 import * as store from '../data/store.js';
 import { icon, label } from './icons.js';
@@ -10,6 +10,7 @@ import { canRecord, openMic, prefs, soundType, stayAwake } from './platform.js';
 
 const PIECE = 2000; // sound reaches storage this often, so a crash costs about this much
 const SILENT = 10000; // no sound for this long means the microphone is gone, whatever the browser says
+const EVENT_LAG = 70; // the browser says that recording began about this long after it did. Measured in Chrome
 const LEAD = 2000; // start this long before a stroke: people write what was just said
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const nameOf = (r) => r.name || new Date(r.started).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -108,6 +109,7 @@ export class Sound {
         const t = this.tape;
         mic.getTracks().forEach((k) => k.stop());
         clearInterval(t?.timer);
+        clearInterval(t?.waiting);
         t?.sleepy?.();
         t?.release?.();
         this.tape = null;
@@ -137,7 +139,10 @@ export class Sound {
     recorder.onerror = track.onended = () => this.lost();
     track.onmute = () => { if (clock.running) { t.muted = true; this.pause(); toast('Something else took the microphone. Recording is paused.'); } };
     track.onunmute = () => { if (t.muted) { t.muted = false; this.resume(); toast('Recording again.'); } };
-    clock.start(Date.now()); // sound begins at the call. The start event comes later, by as long as the page is busy
+    const wait = new Wait(Date.now());
+    t.waiting = setInterval(() => wait.tick(Date.now()), 4);
+    recorder.onstart = () => { clearInterval(t.waiting); clock.began(wait.free - EVENT_LAG); };
+    clock.start(Date.now()); // sound begins at the call, except that the first recording of a visit may take a second to get going
     recorder.start(PIECE);
     t.timer = setInterval(() => this.tick(), 500);
     this.show();
@@ -185,6 +190,7 @@ export class Sound {
     const t = this.tape;
     return (t.ended ??= (async () => {
       clearInterval(t.timer);
+      clearInterval(t.waiting);
       t.clock.pause(Math.min(Date.now(), t.heard + SILENT));
       if (t.recorder.state !== 'inactive') await new Promise((ok) => { t.recorder.onstop = ok; setTimeout(ok, 3000); t.recorder.stop(); });
       t.mic.getTracks().forEach((k) => { k.onended = k.onmute = k.onunmute = null; k.stop(); });
