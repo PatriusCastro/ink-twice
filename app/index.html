@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ink Twice</title>
+<meta name="claude:search" content="Ink Twice is a handwriting notebook app for iPad and Apple Pencil. Write in notebooks with a fountain pen, ballpoint or highlighter, erase, lasso, zoom and undo. Its own trick is From memory: hide your notes, write the page again on a pink second sheet, then compare the two. Yellow shelf of paper pads, dark blue writing desk. A digital notebook, notepad or study notes app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ink Twice">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffd83d" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161d4a" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="library">
+  <header>
+    <h1 data-text="Ink Twice">Ink Twice</h1>
+    <p>Handwritten notebooks you can hide and write again from memory.</p>
+    <div class="go">
+      <button id="new" class="main">New notebook</button>
+      <button id="quick">Quick note</button>
+    </div>
+  </header>
+  <section id="shelf" aria-label="Notebooks"></section>
+  <p id="empty" hidden>No notebooks yet. Make one, or restore a backup.</p>
+  <footer>
+    <p id="note"></p>
+    <button id="backupall">Back up everything</button>
+    <button id="restore">Restore a backup</button>
+    <input id="file" type="file" hidden>
+  </footer>
+</main>
+
+<main id="editor" hidden>
+  <header>
+    <button id="back" aria-label="Back to notebooks"></button>
+    <input id="title" aria-label="Notebook name" autocomplete="off" spellcheck="false">
+    <div id="modes" role="group" aria-label="View">
+      <button data-mode="notes">Notes</button><button data-mode="memory">From memory</button><button data-mode="compare">Compare</button>
+    </div>
+    <div class="acts">
+      <button id="undo" aria-label="Undo"></button><button id="redo" aria-label="Redo"></button>
+      <button id="pagesbtn" aria-label="Pages"></button><button id="morebtn" aria-label="More"></button>
+    </div>
+  </header>
+  <div id="strip"><span id="hint"></span><button id="startover" hidden>Start over</button></div>
+  <div id="stage">
+    <canvas id="base"></canvas>
+    <canvas id="live" aria-label="Page. Write here."></canvas>
+    <div id="sel" hidden></div>
+    <div id="selmenu" hidden></div>
+    <nav id="dock"></nav>
+    <div id="pager">
+      <button id="prev" aria-label="Previous page"></button><span id="count"></span><button id="next" aria-label="Next page"></button>
+      <button id="addpage" aria-label="Add a page after this one"></button><button id="zoom" aria-label="Zoom"></button>
+    </div>
+    <aside id="panel" hidden><header><h2>Pages</h2><button id="closepanel" aria-label="Close pages"></button></header><div id="thumbs"></div></aside>
+  </div>
+</main>
+
+<dialog id="sheet">
+  <form method="dialog">
+    <h2>New notebook</h2>
+    <label>Name<input id="name" maxlength="120" placeholder="Untitled" autocomplete="off"></label>
+    <div><span>Binding</span><div id="bindings" class="row"></div></div>
+    <div id="papers" aria-label="Paper"></div>
+    <label id="sizes">Page size<select id="size"><option value="a4">A4</option><option value="letter">Letter</option><option value="wide">A4, sideways</option><option value="square">Square</option></select></label>
+    <div class="go"><button type="button" id="cancel">Cancel</button><button id="make" class="main">Create notebook</button></div>
+  </form>
+</dialog>
+<div id="menu" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

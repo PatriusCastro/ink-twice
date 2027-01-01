@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Camera } from '../app/js/core/camera.js';
+import { inPolygon, segmentSegment } from '../app/js/core/geometry.js';
+import { Ribbon, StrokeBuilder, makeStroke, outline, transformStroke } from '../app/js/core/ink.js';
+import { History, diff, newNotebook } from '../app/js/core/model.js';
+import { caught, rubOut, touches } from '../app/js/core/select.js';
+import { fromBackup, toBackup } from '../app/js/data/backup.js';
+import { samples } from '../app/js/data/seed.js';
+
+const pen = { tool: 'ball', color: '#000000', size: 2, layer: 0 };
+const line = (x0, x1, y = 0, step = 5) => { const p = []; for (let x = x0; x <= x1; x += step) p.push(x, y, 0.5); return makeStroke(pen, p); };
+
+/** Records the polygons an outline draws, to check winding without a canvas. */
+class Recorder {
+  polys = []; arcs = 0;
+  moveTo(x, y) { this.cur = [x, y]; } lineTo(x, y) { this.cur.push(x, y); }
+  arc() { this.arcs++; this.cur = null; } closePath() { if (this.cur) this.polys.push(this.cur); }
+}
+const area = (p) => { let a = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; a += p[i] * p[j + 1] - p[j] * p[i + 1]; } return a; };
+
+test('every piece of an outline winds the same way, even through a hairpin', () => {
+  const r = new Recorder();
+  outline(makeStroke({ ...pen, tool: 'fountain', size: 8 }, [0, 0, .2, 30, 0, .9, 2, 1, .9, 28, 3, .3, 15, 40, .8]), r);
+  assert.ok(r.polys.length > 20);
+  assert.ok(r.polys.every((p) => area(p) > 0));
+});
+
+test('a tap makes a dot', () => {
+  const b = new StrokeBuilder(pen, true);
+  b.add(10, 10, 0.4, 0);
+  const s = b.finish(), r = new Recorder();
+  assert.deepEqual(s.pts.slice(0, 2), [10, 10]);
+  outline(s, r);
+  assert.equal(r.arcs, 1);
+});
+
+test('a stroke ends where the nib lifted, despite smoothing', () => {
+  const b = new StrokeBuilder(pen, true);
+  for (let i = 0; i <= 20; i++) b.add(i * 8, 0, 0.5, i * 8);
+  assert.equal(b.finish().pts.at(-3), 160);
+});
+
+test('without pressure, faster is thinner', () => {
+  const run = (dt) => { const b = new StrokeBuilder({ ...pen, tool: 'fountain' }, false); for (let i = 0; i < 30; i++) b.add(i * 6, 0, 0.5, i * dt); return b.finish().pts.at(-1); };
+  assert.ok(run(4) < run(30));
+});
+
+test('tip does not disturb the settled ribbon', () => {
+  const path = new Recorder(), b = new StrokeBuilder(pen, true, path);
+  for (let i = 0; i < 5; i++) b.add(i * 5, 0, 0.5, i);
+  const n = path.polys.length, mid = b.ribbon.mid;
+  b.tip(new Recorder(), [{ x: 40, y: 3 }]);
+  assert.equal(path.polys.length, n);
+  assert.equal(b.ribbon.mid, mid);
+  assert.ok(b.ribbon instanceof Ribbon);
+});
+
+test('crossing segments touch', () => assert.equal(segmentSegment(0, 0, 10, 10, 0, 10, 10, 0), 0));
+
+test('eraser: whole stroke hit, precise split, near miss', () => {
+  const s = line(0, 100);
+  assert.ok(touches(s, 50, -20, 50, 20, 3));
+  assert.ok(!touches(s, 50, 10, 60, 10, 3));
+  const parts = rubOut(s, 50, -20, 50, 20, 5);
+  assert.equal(parts.length, 2);
+  assert.ok(parts[0].box[2] < 47 && parts[1].box[0] > 53);
+  assert.deepEqual(rubOut(line(48, 52, 0, 1), 50, 0, 50, 0, 20), []);
+});
+
+test('lasso needs half the stroke', () => {
+  const loop = [-5, -5, 60, -5, 60, 5, -5, 5];
+  assert.ok(inPolygon(10, 0, loop));
+  assert.ok(caught(line(0, 100), loop));
+  assert.ok(!caught(line(40, 140), loop));
+});
+
+test('scaling keeps the anchor and widens the line', () => {
+  const s = transformStroke(line(10, 20), { k: 2, ox: 10, oy: 0 });
+  assert.deepEqual([s.pts[0], s.pts.at(-3), s.size], [10, 30, 4]);
+});
+
+test('undo, redo, and a new edit clears redo', () => {
+  const h = new History(2), page = { strokes: [] };
+  const put = (v) => { h.push({ before: page.strokes, after: v }); page.strokes = v; };
+  const set = (_, v) => (page.strokes = v);
+  const a = line(0, 5), b = line(5, 10);
+  put([a]); put([a, b]);
+  h.undo(set); assert.deepEqual(page.strokes, [a]);
+  h.redo(set); assert.deepEqual(page.strokes, [a, b]);
+  h.undo(set); put([]); assert.equal(h.redo(set), null);
+  assert.deepEqual(diff({ before: [a], after: [b] }), { added: [b], removed: [a.id] });
+});
+
+test('zoom holds the point under the fingers', () => {
+  const c = new Camera();
+  c.layout([{ w: 595, h: 842 }]); c.resize(1000, 700);
+  const was = c.toWorld(300, 200);
+  c.zoomAt(300, 200, 3);
+  const is = c.toWorld(300, 200);
+  assert.ok(Math.abs(was.x - is.x) < 1e-9 && Math.abs(was.y - is.y) < 1e-9);
+});
+
+test('the paper cannot be lost off screen', () => {
+  const c = new Camera();
+  c.layout([{ w: 595, h: 842 }, { w: 595, h: 842 }]); c.resize(800, 600);
+  c.pan(99999, -99999); c.settle();
+  assert.deepEqual(c.visible(), [1]);
+});
+
+test('backup round trip gives new ids and the same ink', () => {
+  const sets = samples(), back = fromBackup(toBackup(sets));
+  assert.equal(back.length, 2);
+  assert.notEqual(back[0].book.id, sets[0].book.id);
+  assert.deepEqual(back[0].pages[0].strokes.map((s) => s.pts), sets[0].pages[0].strokes.map((s) => s.pts));
+  assert.ok(back[0].pages.every((p) => p.notebookId === back[0].book.id));
+});
+
+test('restore refuses strangers and cleans hostile values', () => {
+  assert.throws(() => fromBackup('{"a":1}'), /not an Ink Twice/);
+  assert.throws(() => fromBackup('{"format":"inktwice","schema":99,"notebooks":[]}'), /newer/);
+  const { book, pages } = newNotebook();
+  pages[0].strokes = [{ tool: 'ball', color: '"><script>', size: 'x', pts: [1, 2, 3] }, { tool: 'nope', pts: [1, 2, 3] }, { tool: 'ball', pts: [1, null, 3] }];
+  const [r] = fromBackup(toBackup([{ book, pages }]));
+  assert.equal(r.pages[0].strokes.length, 1);
+  assert.equal(r.pages[0].strokes[0].color, '#1d2b6b');
+});
