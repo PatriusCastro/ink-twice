@@ -176,6 +176,8 @@ Add to this list; do not rewrite history.
 
 **D48. Column lines are part of the paper's name.** A paper is one word, such as `grid-2`, or `grid-2/#d4145a/2.5` when its lines have a colour and width of their own. A field beside it would need care in some fifteen places: storage, sync, merging, backup, undo, new pages and the viewer. Forgetting one would lose the choice. `readPaper()` and `isPaper()` in `core/model.js` are the only code that knows the form.
 
+**D49. One notebook is in memory, however many tabs are open.** Going to another tab saves and closes the one you leave, then opens the next from storage. Memory stays small on an iPad. The cost: undo starts afresh after a switch. If saving fails, the switch does not happen, so the ink stays on screen. Which notebooks are open, the screen colour and the space between pages belong to the device and do not sync.
+
 ## Budgets
 
 | What | Target |
