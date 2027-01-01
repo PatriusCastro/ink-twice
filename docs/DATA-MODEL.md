@@ -1,6 +1,6 @@
 # Data model
 
-IndexedDB database `ink-twice`, version 5. Stores: `notebooks`, `pages` (indexes `byNotebook`, `bySize`, `byFile`, `byPicture`, `byWords`, `byInk`, `byPdfPage`), `meta`, `files` (index `bySha`), `texts`, `folders`, `readings`, `recordings` (indexes `byNotebook`, `bySound`), `chunks`. All keys are `id`.
+IndexedDB database `ink-twice`, version 6. Stores: `notebooks`, `pages` (indexes `byNotebook`, `bySize`, `byFile`, `byPicture`, `byWords`, `byInk`, `byPdfPage`), `meta`, `files` (index `bySha`), `texts`, `folders`, `readings`, `recordings` (indexes `byNotebook`, `bySound`), `chunks`, and four for sync: `tracks` (index `byWaiting`), `marks` (index `byNotebook`), `links`, `outbox`. All keys are `id`.
 
 Versions 2 and 3 only added stores and indexes, so no old record is rewritten. A page from before version 3 has no `objects`. `upgradePage` in `model.js` gives it an empty list when it is read, and its ink is not touched.
 
@@ -8,20 +8,25 @@ Version 4 adds stores and indexes, and writes one field, `words`, on pages that 
 
 Version 5 only adds the two stores for sound.
 
+Version 6 only adds the four stores for sync. Notebooks and pages gain a `rev` at their next save. One without it is fine.
+
+Schema 6 changes no store. It lets a notebook have a size of its own and text a font, so an older app refuses such a backup instead of misreading it.
+
 ## Records
 
 ```ts
 type Notebook = {
   id: string;            // "n..."
-  schema: 1 | 2 | 3 | 4 | 5;     // the version that made it
+  schema: 1 | 2 | 3 | 4 | 5 | 6;     // the version that made it
   title: string;         // never empty; "Untitled" by default
   binding: 'carbon' | 'mint' | 'tomato' | 'sun' | 'rose' | 'graphite' | 'paper';   // cover colour
   picture?: 'page' | 'squiggle' | 'drop' | ...;   // cover picture, listed in core/model.js. Missing means 'page', the notebook's own first page
-  size: 'a4' | 'letter' | 'wide' | 'square';   // default for new pages
+  size: 'a4' | 'letter' | 'wide' | 'square' | [w: number, h: number];   // default for new pages. Your own size is in points, 198 to 2,835 a side
   paper: 'ruled' | 'grid' | 'dots' | 'split' | 'blank';
   tone: 'white' | 'canary' | 'night';
   pageIds: string[];     // reading order; the only source of truth for order
   created: number; updated: number;            // ms since 1970
+  rev?: number;          // goes up at every save. save() refuses a copy that is not the newest, see D37. Pages have one too
   lastPage: number;      // index to reopen at
   folderId?: string;     // missing, or a folder that is gone, means the shelf
   tags: string[];        // at most 20, 40 letters each, unique whatever their case
@@ -51,7 +56,7 @@ type PageObject = {      // frozen, made only by makeObject() in core/objects.js
   layer: 0 | 1;
   box: [x0, y0, x1, y1]; // contains everything drawn
 } & (
-  | { type: 'text'; frame: Frame; text: string; style: { size: number; color: string; bold: boolean; align: 'left' | 'centre' | 'right' } }
+  | { type: 'text'; frame: Frame; text: string; style: { size: number; color: string; bold: boolean; align: 'left' | 'centre' | 'right'; font?: 'sans' | 'serif' | 'mono' | 'hand' /* missing means sans */ } }
   | { type: 'image'; frame: Frame; fileId: string; crop: [x0, y0, x1, y1] }   // crop is in parts of the picture, 0 to 1
   | { type: 'tape'; frame: Frame; color: string; open: boolean }
   | { type: 'link'; frame: Frame; color: string; to: { page: string } | { url: string } }   // a page may be in another notebook, or gone
@@ -95,7 +100,15 @@ type Stroke = {          // frozen
 };
 ```
 
-`meta` holds small app records. `{ id: 'seeded' }` means the samples were created, so deleting them is final.
+```ts
+// Sync. Nobody needs to read these but data/store.js and data/sync.js
+type Track = { id: string /* the notebook's */; rev: number; pages: { [pageId]: number }; todo: string[] /* pages to sync */; waiting?: string /* the id again, while there is something to sync */ };
+type Mark = { id: string /* the page's */; notebookId: string; marks: [thing: string, clock: number, device: string, rank: number, live: 0 | 1][]; dropped?: true /* its ink was let go of here */ };
+type Link = { id: string /* the notebook's */; cursor: number; seen: number; clock: number; fields: [key: string, [clock, device, value]][]; gone?: number; told?: true };
+type Mail = { id: string /* notebook id, a space, the clock */; op: Op };
+```
+
+`meta` holds small app records. `{ id: 'account', email, device }` is there while signed in. `{ id: 'seeded' }` means the samples were created, so deleting them is final.
 
 Tool choices and preferences live in `localStorage` under `inktwice.*`. They are conveniences. Nothing a person wrote may be kept there.
 
@@ -111,12 +124,26 @@ Tool choices and preferences live in `localStorage` under `inktwice.*`. They are
 8. In the editor a page may be a stub: its size is known, and `strokes` and `objects` are null until it is loaded. `save()` refuses stubs, so one can never overwrite real ink.
 9. Many pages and recordings, in many notebooks, may share one file. `sweepFiles()` deletes files that no page and no recording refers to, and runs only when the app starts or a notebook is deleted for good, never with a notebook open. So undoing a deletion always finds its PDF, picture or sound. A notebook in the bin keeps all its pages and files.
 
+## Ops
+
+What devices send each other. `core/sync.js` says how they add up, and `core/check.js` what may be in them.
+
+```ts
+type Op = { device: string; clock: number } & (                // the two together name an op
+  | { kind: 'ink'; pageId: string; added: [Stroke | PageObject, rank: number][]; removed: string[] }
+  | { kind: 'set'; target: string; field: string; value: unknown });
+```
+
+The target of a `set` is a notebook, a page or a recording. Pages have `rank` (their place, null for deleted), `sheet` (size and PDF), `paper`, `tone` and `outline`. Recordings have `name` and `recording`. Files go by their sha256, and a file that came from elsewhere has the id `f` and its sha256. Folders go by name, so an empty one does not travel. `lastPage` stays on the device.
+
+On the server each op has a number that rises within its notebook. A device asks for everything after the last one it saw.
+
 ## Undo entries
 
 ```ts
 | { type: 'ink';   page: Page; before: { strokes, objects }; after: { strokes, objects } }
 | { type: 'pages'; before: Page[];  after: Page[] }
-| { type: 'paper'; page: Page; before: { paper, tone }; after: { paper, tone } }
+| { type: 'paper'; page: Page; before: { paper?, tone?, w?, h? }; after: the same fields }
 ```
 
 The outline is not in undo. Its own message offers Undo. Entries for deleted pages are hidden, come back with the page, and go for good when the notebook closes.
@@ -128,7 +155,7 @@ One gesture makes one entry. History lasts while the notebook is open and is not
 `name.inktwice.zip` holds `data.json` and each PDF, picture and recording once, as `files/<id>`:
 
 ```json
-{ "format": "inktwice", "schema": 5, "saved": "2027-01-01T00:00:00.000Z",
+{ "format": "inktwice", "schema": 6, "saved": "2027-01-01T00:00:00.000Z",
   "notebooks": [ { "book": { }, "pages": [ ], "folder": "Medicine", "recordings": [ ] } ],
   "files": [ { "id": "f...", "kind": "pdf", "name": "Lecture.pdf" } ] }
 ```

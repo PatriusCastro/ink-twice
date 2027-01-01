@@ -1,0 +1,4 @@
+{ "name": "ink-twice-server", "version": "0.6.0", "private": true, "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node main.js", "test": "node --test server.test.js" },
+  "dependencies": { "@simplewebauthn/server": "^14.2.1", "pg": "^8.23.1" } }

@@ -1,6 +1,8 @@
 // Small shared UI pieces: element helper, popover, toast, paper picker.
 import { drawPaper } from '../core/render.js';
+import { SIDES, SIZES, sizeOf } from '../core/model.js';
 import { label } from './icons.js';
+import { prefs } from './platform.js';
 
 export const $ = (q) => document.querySelector(q);
 export function el(tag, cls = '', text = '') {
@@ -29,7 +31,8 @@ export const menu = {
     this.at = at;
     const a = at.getBoundingClientRect(), b = box.getBoundingClientRect(), m = 10;
     const beside = a.height && at.closest('#dock') && innerWidth > 640;
-    let x = beside ? (a.left < innerWidth / 2 ? a.right + 14 : a.left - b.width - 14) : a.right - b.width;
+    const tray = beside && at.closest('#dock').getBoundingClientRect(); // never over the other tools
+    let x = beside ? (a.left < innerWidth / 2 ? Math.max(a.right, tray.right) + 14 : Math.min(a.left, tray.left) - b.width - 14) : a.right - b.width;
     let y = beside ? a.top : a.bottom + 8;
     if (y + b.height > innerHeight - m) y = beside ? innerHeight - m - b.height : a.top - b.height - 12;
     box.style.left = Math.max(m, Math.min(x, innerWidth - b.width - m)) + 'px';
@@ -43,12 +46,14 @@ addEventListener('pointerdown', (e) => { if (menu.at && !e.target.closest('#menu
  * Asks for a name, or for a yes when value is left out. yes is [icon, words] for the button.
  * Resolves to the name, to true, or to null if the person thought better of it.
  */
-export function ask({ title, note = '', value = null, hint = '', yes, no = 'Cancel' }) {
+export function ask({ title, note = '', name = 'Name', value = null, hint = '', body = [], yes, no = 'Cancel' }) {
   const d = $('#ask'), field = $('#answer');
   $('#asktitle').textContent = title;
   $('#asknote').textContent = note;
   $('#asknote').hidden = !note;
+  $('#askbody').replaceChildren(...body);
   $('#asklabel').hidden = value === null;
+  $('#asklabel').firstChild.data = name;
   field.disabled = value === null;
   field.value = value ?? '';
   field.placeholder = hint;
@@ -78,6 +83,55 @@ const PAPER_NAMES = { ruled: 'Ruled', grid: 'Grid', dots: 'Dots', split: 'Cue an
 const TONE_NAMES = { white: 'White', canary: 'Canary', night: 'Night' };
 
 /** Two rows of swatches drawn with the real paper renderer, so they can't drift from the page. */
+/** A few buttons of which one is on. */
+export function choice(label, options, value, set) {
+  const box = el('fieldset', 'choice');
+  box.append(el('legend', '', label));
+  for (const [v, text] of options) {
+    const b = el('button', '', text);
+    b.type = 'button'; // some of these sit inside a form
+    b.ariaPressed = v === value;
+    b.onclick = () => { for (const o of box.querySelectorAll('button')) o.ariaPressed = o === b; set(v); };
+    box.append(b);
+  }
+  return box;
+}
+
+const SIZE_NAMES = { a4: 'A4', letter: 'Letter', wide: 'A4, sideways', square: 'Square' }, UNITS = { mm: [72 / 25.4, 0], in: [72, 2] }; // points in one, and digits shown
+
+/**
+ * Chooses a page size: one with a name, or a width and height of your own. value and read() are a name or [w, h].
+ * least is the smallest it may be. The form it sits in refuses to close on a size outside the limits.
+ */
+export function sizePicker(value, least = [0, 0]) {
+  const box = el('div', 'sizer'), named = el('label', '', 'Page size'), list = el('select'), own = el('div', 'own'), low = least.map((v) => Math.max(v, SIDES[0]));
+  let [w, h] = sizeOf(value), unit = prefs.get('unit', 'mm');
+  for (const [id, name] of Object.entries(SIZE_NAMES)) { const o = new Option(name, id); o.disabled = SIZES[id].some((v, i) => v < least[i]); list.add(o); }
+  list.add(new Option('Custom size', 'own'));
+  list.className = 'size';
+  list.value = Array.isArray(value) ? 'own' : value;
+  named.append(list);
+  const side = (name, i) => {
+    const l = el('label', '', name), f = el('input');
+    Object.assign(f, { type: 'number', inputMode: 'decimal', step: 'any', required: true, className: i ? 'high' : 'across' });
+    f.oninput = () => { const v = f.valueAsNumber * UNITS[unit][0]; if (i) h = v; else w = v; };
+    l.append(f);
+    return [l, f];
+  };
+  const [wide, across] = side('Width', 0), [tall, high] = side('Height', 1), note = el('small');
+  const show = () => {
+    const [k, digits] = UNITS[unit], up = (v) => Math.ceil((v / k) * 10 ** digits) / 10 ** digits, most = Math.floor((SIDES[1] / k) * 10 ** digits) / 10 ** digits;
+    [[across, w, low[0]], [high, h, low[1]]].forEach(([f, v, min]) => { f.min = up(min); f.max = most; f.value = Number.isFinite(v) ? +(v / k).toFixed(digits) : ''; f.disabled = list.value !== 'own'; });
+    own.hidden = list.value !== 'own';
+    note.textContent = `From ${up(low[0])} by ${up(low[1])} to ${most} by ${most} ${unit === 'mm' ? 'mm' : 'inches'}.${least.some((v) => v > SIDES[0]) ? ' What is on the page needs that much.' : ''}`;
+  };
+  list.onchange = () => { if (list.value !== 'own') [w, h] = SIZES[list.value]; show(); if (!own.hidden) across.select(); };
+  own.append(wide, tall, choice('Measured in', [['mm', 'mm'], ['in', 'inches']], unit, (u) => { unit = u; prefs.set('unit', u); show(); }), note);
+  box.append(named, own);
+  show();
+  return { box, read: () => (list.value === 'own' ? [w, h].map((v) => Math.round(v * 100) / 100) : list.value) };
+}
+
 export function paperPicker(papers, tones, value, onChange) {
   const state = { paper: value.paper, tone: value.tone }, box = el('div', 'papers');
   const draw = () => {

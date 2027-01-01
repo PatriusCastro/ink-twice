@@ -2,7 +2,19 @@
 // one function, and it follows the rules browsers use in the box you type in
 // (see #typing in styles.css), so a line does not move when you stop typing.
 export const LINE = 1.25; // line height, in font sizes
-export const BASE = 0.9715; // from the top of a line to its baseline, for Arial and Helvetica
+/**
+ * The fonts to type in. css names look-alikes with the same letter widths, one for every system, so a line
+ * breaks at the same place everywhere. pdf is what every PDF reader has of it, regular and bold. base is
+ * from the top of a line to its baseline, in font sizes. hand ships with the app, in vendor/kalam.
+ */
+export const FONTS = {
+  sans: { css: 'Arial, "Liberation Sans", Helvetica, sans-serif', pdf: ['Helvetica', 'Helvetica-Bold'], base: 0.9715 },
+  serif: { css: '"Times New Roman", "Liberation Serif", Times, serif', pdf: ['Times-Roman', 'Times-Bold'], base: 0.9625 },
+  mono: { css: '"Courier New", "Liberation Mono", Courier, monospace', pdf: ['Courier', 'Courier-Bold'], base: 0.8915 },
+  hand: { css: '"Ink Twice Hand", Arial, "Liberation Sans", Helvetica, sans-serif', base: 0.891 },
+};
+/** The font of a text style. Text from before there was a choice has none, and is sans. */
+export const fontFor = (style) => FONTS[style.font] ?? FONTS.sans;
 
 const pieces = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null;
 const letters = (s) => (pieces ? Array.from(pieces.segment(s), (x) => x.segment) : Array.from(s));

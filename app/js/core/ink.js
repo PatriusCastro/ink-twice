@@ -13,10 +13,17 @@ export const INKS = {
 
 export const isInk = (tool) => tool in INKS;
 
+/** How a fountain pen behaves, each from 0 to 1. It shapes the pressure that is stored, so a stroke draws the same whatever the pen is set to later. */
+export const FEEL = {
+  press: 0.5, // how much pressing changes the line. 0 is an even line
+  point: 0, // how long the ends taper
+  steady: 0.5, // how much a shaky hand is smoothed
+};
+
 let counter = 0;
 export function newId(prefix = 's') {
   counter = (counter + 1) % 46656;
-  return prefix + Date.now().toString(36) + counter.toString(36).padStart(3, '0') + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0');
+  return prefix + Date.now().toString(36) + counter.toString(36).padStart(3, '0') + Math.floor(Math.random() * 36 ** 6).toString(36).padStart(6, '0'); // two devices must never make the same one
 }
 
 /**
@@ -102,7 +109,13 @@ export class StrokeBuilder {
     this.style = style;
     this.hasPressure = hasPressure;
     this.ribbon = path ? new Ribbon(path) : null;
+    const { press, point, steady } = style.tool === 'fountain' ? { ...FEEL, ...style.feel } : FEEL;
+    this.press = press * 2;
+    this.taper = style.size * 8 * point; // in points, at each end
+    this.pull = steady < 0.5 ? 0.85 - steady * 0.46 : 0.62 - (steady - 0.5) * 0.74; // how far the ink moves towards the nib at each sample
     this.pts = [];
+    this.full = []; // pressure before the ends are tapered
+    this.way = 0;
     this.t0 = Date.now();
     this.raw = null;
   }
@@ -125,23 +138,29 @@ export class StrokeBuilder {
     }
     this.raw = { x, y, t: time };
     const c = this.cur;
-    this.cur = { x: c.x + (x - c.x) * 0.62, y: c.y + (y - c.y) * 0.62, p: c.p + (target - c.p) * 0.3 };
+    this.cur = { x: c.x + (x - c.x) * this.pull, y: c.y + (y - c.y) * this.pull, p: c.p + (target - c.p) * 0.3 };
     this.emit();
     return true;
   }
 
   emit() {
-    const { x, y, p } = this.cur;
-    this.pts.push(round(x), round(y), round(p));
-    this.ribbon?.add(x, y, INKS[this.style.tool].radius(this.style.size, p));
+    const { x, y } = this.cur, { pts } = this, n = pts.length;
+    if (n) this.way += Math.hypot(x - pts[n - 3], y - pts[n - 2]);
+    const p = this.weight();
+    this.full.push(p);
+    pts.push(round(x), round(y), round(p * this.start()));
+    this.ribbon?.add(x, y, INKS[this.style.tool].radius(this.style.size, p * this.start()));
   }
+
+  weight() { return clamp(0.5 + (this.cur.p - 0.5) * this.press, 0, 1); }
+  start() { return this.taper ? Math.min(1, this.way / this.taper) : 1; }
 
   /** Writes the not-yet-settled tip, plus any predicted points, to a throwaway path. */
   tip(path, predicted = []) {
     const live = this.ribbon, tail = new Ribbon(path);
     tail.last = live.last;
     tail.mid = live.mid;
-    const r = INKS[this.style.tool].radius(this.style.size, this.cur.p);
+    const r = INKS[this.style.tool].radius(this.style.size, this.weight() * this.start());
     if (this.raw) tail.add(this.raw.x, this.raw.y, r);
     for (const q of predicted) tail.add(q.x, q.y, r);
     tail.end();
@@ -154,7 +173,17 @@ export class StrokeBuilder {
       this.cur = { x: this.raw.x, y: this.raw.y, p: this.cur.p };
       this.emit();
     }
+    if (this.taper) this.sharpen();
     return makeStroke(this.style, this.pts, this.t0, Date.now() - this.t0);
+  }
+
+  /** Tapers both ends, now that it is known where the far one is. A dot stays round, and a short stroke keeps a body. */
+  sharpen() {
+    const { pts, full, way } = this, end = way < this.style.size * 1.5 ? 0 : Math.min(this.taper, way / 3);
+    for (let i = 0, at = 0; i < full.length; i++) {
+      if (i) at += Math.hypot(pts[i * 3] - pts[i * 3 - 3], pts[i * 3 + 1] - pts[i * 3 - 2]);
+      pts[i * 3 + 2] = round(full[i] * (end ? clamp(Math.min(at, way - at) / end, 0, 1) : 1));
+    }
   }
 }
 

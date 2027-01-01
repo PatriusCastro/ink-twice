@@ -6,18 +6,26 @@ import * as store from './data/store.js';
 import { BIN_DAYS } from './core/model.js';
 import { Editor } from './ui/editor.js';
 import { label } from './ui/icons.js';
-import { $, toast } from './ui/kit.js';
+import { $, menu, toast } from './ui/kit.js';
 import { Library } from './ui/library.js';
-import { registerWorker } from './ui/platform.js';
+import { canSync, registerWorker } from './ui/platform.js';
+import { fromLink, setUpAccount } from './ui/account.js';
+import { start as startSync } from './data/sync.js';
+import { view } from './ui/viewer.js';
 
 async function start() {
   for (const b of document.querySelectorAll('[data-icon]')) b.innerHTML = label(b.dataset.icon, b.textContent);
   for (const b of document.querySelectorAll('button[aria-label]')) b.title = b.ariaLabel; // icons explain themselves on hover
+  const fonts = Promise.all([400, 700].map((w) => document.fonts.load(`${w} 16px "Ink Twice Hand"`))).catch(() => {}); // before any text is measured
+  const [, what, secret] = /^#(shared|signin)=([\w.-]+)$/.exec(location.hash) ?? [];
+  if (secret) history.replaceState(null, '', what === 'signin' ? './' : location.href); // a code must not stay in the address bar
+  if (what === 'shared') { registerWorker(); $('#library').hidden = true; document.body.dataset.ready = ''; await fonts; return view(secret); }
   await store.init({ onBlocked: () => toast('Ink Twice was updated. Close its other tabs to carry on here.') });
   if (!(await store.getMeta('seeded'))) {
     const sets = samples();
     await store.save({ notebooks: sets.map((s) => s.book), pages: sets.flatMap((s) => s.pages), meta: [{ id: 'seeded', at: Date.now() }] });
   }
+  await fonts;
   const open = async (book, at) => {
     $('#library').hidden = true;
     history.replaceState(null, '', '#' + book.id);
@@ -37,6 +45,20 @@ async function start() {
   registerWorker();
   await sweep();
   if (await recover()) { await editor.sound.reload(); toast('A recording was cut short last time. What was recorded is saved in its notebook.'); }
+  if (canSync && store.status.durable) {
+    setUpAccount({ onBackup: () => $('#backupall').click(), onChange: () => library.show() });
+    let stale = false;
+    const calm = () => !menu.at && !document.querySelector('dialog[open]') && !library.dragged;
+    const refresh = async () => { if (stale) return; stale = true; while (!calm()) await new Promise((ok) => setTimeout(ok, 400)); stale = false; if (!library.root.hidden) await library.show(); };
+    await startSync({
+      quiet: () => editor.quiet, inUse: (id) => editor.book?.id === id, keep: (book) => library.copy(book, `${book.title}, kept from this device`),
+      tell: async ({ book, pages, file }) => {
+        if (file) { editor.backdrop.arrived(file); editor.pics.broken.delete(file); if (editor.book) editor.redraw(); onImport(); } else if (editor.book?.id === book) await editor.takeIn(pages);
+        refresh();
+      },
+    });
+    if (what === 'signin') await fromLink(secret);
+  }
   onImport().then(() => editor.quiet && library.find.warm()); // finishes any reading the last visit left undone, then gets search ready
 }
 

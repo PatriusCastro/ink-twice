@@ -9,9 +9,10 @@ import { Backdrop } from './backdrop.js';
 import { handOver, isPdf, takePdf, unsaved, withProgress } from './files.js';
 import { Find } from './find.js';
 import { icon, label } from './icons.js';
-import { $, ask, el, item, menu, paperPicker, toast } from './kit.js';
+import { $, ask, el, item, menu, paperPicker, sizePicker, toast } from './kit.js';
 import { picturesFor } from './pictures.js';
-import { framed, prefs } from './platform.js';
+import { canShare, shareBook } from './account.js';
+import { framed, installed, onInstallable, prefs } from './platform.js';
 
 const DAY = 864e5, COVER = 480; // covers are 150 CSS pixels wide, and sharp on any screen at this width
 const day = (t) => {
@@ -55,10 +56,10 @@ export class Library {
     $('#backupall').onclick = async () => this.backup((await store.allNotebooks()).filter((b) => !b.deletedAt), 'Ink Twice, everything');
     const note = $('#note');
     const ipad = /iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    onInstallable((install) => { $('#install').hidden = !install; $('#install').onclick = install; });
     if (!store.status.durable) note.textContent = 'This browser is blocking storage, so notebooks will be gone when you leave. Back up before you go.';
     else if (framed) note.textContent = 'Preview: notebooks stay in this browser only, and it may clear them. Back up anything you want to keep.';
-    else if (ipad && !standalone) note.textContent = 'To keep notebooks safe and write offline, tap Share, then Add to Home Screen.';
+    else if (ipad && !installed()) note.textContent = 'To keep notebooks safe and write offline, tap Share, then Add to Home Screen.';
     else note.textContent = 'Notebooks live on this device. Back up now and then.';
   }
 
@@ -116,7 +117,8 @@ export class Library {
     for (const id of ['importpdf', 'quick']) $('#' + id).hidden = bin;
     $('#newfolder').hidden = bin || !!folder;
     $('#emptybin').hidden = !bin || !books.length;
-    $('#tools').hidden = bin || (!this.books.length && !folder);
+    $('#tools').hidden = bin;
+    $('#searchbox').hidden = $('#sort').hidden = !this.books.length && !folder; // signing in matters most on an empty shelf
     $('#filters').hidden = !!query || bin;
     $('#clearquery').hidden = !query;
     $('#new').hidden = bin || !plain;
@@ -197,11 +199,10 @@ export class Library {
     more.onclick = () => {
       const list = el('div', 'more');
       list.append(item('edit', 'Rename', () => this.nameFolder(folder)), item('trash', 'Delete folder', async () => {
-        await store.save({ notebooks: mine.map((b) => ({ ...b, folderId: undefined })), dropFolders: [folder.id] });
+        await store.change(mine.map((b) => b.id), (b) => ({ ...b, folderId: undefined }), { dropFolders: [folder.id] });
         this.show();
         toast(`Folder ${folder.name} deleted. Its notebooks are on the shelf.`, 'Undo', async () => {
-          const now = new Map((await store.allNotebooks()).map((b) => [b.id, b]));
-          await store.save({ folders: [folder], notebooks: mine.map((b) => now.get(b.id)).filter(Boolean).map((b) => ({ ...b, folderId: folder.id })) });
+          await store.change(mine.map((b) => b.id), (b) => ({ ...b, folderId: folder.id }), { folders: [folder] });
           this.show();
         });
       }));
@@ -222,11 +223,10 @@ export class Library {
 
   async move(book, folder) {
     if (book.folderId === folder?.id) return;
-    await store.save({ notebooks: [{ ...book, folderId: folder?.id }] });
+    await store.change([book.id], (b) => ({ ...b, folderId: folder?.id }));
     await this.show();
     toast(folder ? `Moved to ${folder.name}.` : 'Moved to the shelf.', 'Undo', async () => {
-      const now = (await store.allNotebooks()).find((b) => b.id === book.id);
-      if (now) await store.save({ notebooks: [{ ...now, folderId: book.folderId }] });
+      await store.change([book.id], (b) => ({ ...b, folderId: book.folderId }));
       this.show();
     });
   }
@@ -244,29 +244,32 @@ export class Library {
   cardMenu(at, book) {
     const box = el('div', 'more');
     if (book.deletedAt) {
-      box.append(item('undo', 'Put back', async () => { await store.save({ notebooks: [without(book)] }); await this.show(); toast(`${book.title} is back.`); }),
+      box.append(item('undo', 'Put back', async () => { await store.change([book.id], without); await this.show(); toast(`${book.title} is back.`); }),
         item('trash', 'Delete for good', async () => {
           if (await ask({ title: `Delete ${book.title} for good?`, note: 'This cannot be undone.', yes: ['trash', 'Delete for good'] })) this.gone(() => store.removeNotebook(book), `${book.title} deleted for good.`);
         }));
       return menu.open(at, box);
     }
     box.append(
-      item('star', book.favourite ? 'Remove from favourites' : 'Add to favourites', async () => { await store.save({ notebooks: [{ ...book, favourite: !book.favourite }] }); this.show(); }),
+      item('star', book.favourite ? 'Remove from favourites' : 'Add to favourites', async () => { await store.change([book.id], (b) => ({ ...b, favourite: !book.favourite })); this.show(); }),
       item('edit', 'Edit name, cover and tags', () => this.create(book)),
       item('pouch', 'Move to a folder', () => this.askFolder(at, book)),
-      item('clone', 'Duplicate', async () => {
-        const [copy] = fromBackup(toBackup([{ book, pages: await store.pagesOf(book), recordings: await store.recordingsOf(book.id) }]), (fileId) => fileId); // both share the PDF and the sound
-        Object.assign(copy.book, { title: book.title + ' copy', folderId: book.folderId });
-        await store.save({ notebooks: [copy.book], pages: copy.pages, recordings: copy.recordings });
-        this.show();
-      }),
+      item('clone', 'Duplicate', async () => { await this.copy(book, book.title + ' copy'); this.show(); }),
+      ...(canShare() ? [item('link', 'Share a link', () => shareBook(book))] : []),
       item('backup', 'Back up', () => this.backup([book], book.title)),
       item('trash', 'Move to bin', async () => {
-        await store.save({ notebooks: [{ ...book, deletedAt: Date.now() }] });
+        await store.change([book.id], (b) => ({ ...b, deletedAt: Date.now() }));
         this.show();
-        toast(`${book.title} moved to the bin.`, 'Undo', async () => { await store.save({ notebooks: [book] }); this.show(); });
+        toast(`${book.title} moved to the bin.`, 'Undo', async () => { await store.change([book.id], without); this.show(); });
       }));
     menu.open(at, box);
+  }
+
+  /** Saves a copy of a notebook. Both share the PDF and the sound. */
+  async copy(book, title) {
+    const [copy] = fromBackup(toBackup([{ book, pages: await store.pagesOf(book), recordings: await store.recordingsOf(book.id) }]), (fileId) => fileId);
+    Object.assign(copy.book, { title, folderId: book.folderId });
+    await store.save({ notebooks: [copy.book], pages: copy.pages, recordings: copy.recordings });
   }
 
   askFolder(at, book) {
@@ -363,7 +366,8 @@ export class Library {
     $('#name').value = book?.title ?? '';
     $('#make').innerHTML = book ? label('check', 'Save') : label('plus', 'Create notebook');
     $('#inside').hidden = !!book;
-    $('#size').value = look.size;
+    const size = sizePicker(book ? 'a4' : look.size); // an old notebook keeps its size here, and a page changes its own in the notebook
+    $('#sizes').replaceChildren(size.box);
     const tags = $('#tags'), read = () => cleanTags(tags.value.split(',')), known = cleanTags(this.books.flatMap((b) => b.tags)).slice(0, 12);
     tags.value = book?.tags.join(', ') ?? '';
     const offer = () => $('#knowntags').replaceChildren(...known.map((t) => {
@@ -394,8 +398,8 @@ export class Library {
       const title = $('#name').value.trim() || 'Untitled';
       prefs.set('binding', pickd.binding);
       prefs.set('picture', pickd.picture);
-      if (book) { await store.save({ notebooks: [{ ...book, title, tags: read(), binding: pickd.binding, picture: pickd.picture }] }); return this.show(); }
-      const made = newNotebook({ title, ...pickd, size: $('#size').value, tags: read(), folderId: this.folder?.id });
+      if (book) { const tagged = read(); await store.change([book.id], (b) => ({ ...b, title, tags: tagged, binding: pickd.binding, picture: pickd.picture })); return this.show(); }
+      const made = newNotebook({ title, ...pickd, size: size.read(), tags: read(), folderId: this.folder?.id });
       await store.save({ notebooks: [made.book], pages: made.pages });
       this.onOpen(made.book);
     };

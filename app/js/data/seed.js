@@ -132,4 +132,10 @@ function waterCycle() {
   return { book, pages };
 }
 
-export const samples = () => [waterCycle(), startHere()];
+/** The same ids on every device, so that signing in on a second one does not double the samples. */
+function fixed({ book, pages }, name) {
+  const ids = pages.map((_, i) => `p-sample-${name}-${i + 1}`), id = `n-sample-${name}`;
+  return { book: { ...book, id, pageIds: ids }, pages: pages.map((p, i) => ({ ...p, id: ids[i], notebookId: id, strokes: p.strokes.map((s, k) => Object.freeze({ ...s, id: `s-sample-${name}-${i + 1}-${k}` })) })) };
+}
+
+export const samples = () => [fixed(waterCycle(), 'water'), fixed(startHere(), 'start')];

@@ -4,7 +4,7 @@
 import { mover } from './geometry.js';
 import { outline } from './ink.js';
 import { corners, drawLink, shapePath, tapePath } from './objects.js';
-import { BASE, LINE } from './text.js';
+import { LINE, fontFor } from './text.js';
 
 const n = (v) => String(Math.round(v * 100) / 100);
 const rgb = (hex) => [1, 3, 5].map((i) => n(parseInt(hex.slice(i, i + 2), 16) / 255)).join(' ');
@@ -114,9 +114,10 @@ export function pictureTo(pen, { frame, crop: [x0, y0, x1, y1] }, name, alpha) {
 }
 
 /** Writes lines of typed text. lines is [{ hex, x }], x from the left of the box. */
-export function textTo(pen, { frame: f, style: { size } }, lines, font, color, alpha) {
+export function textTo(pen, { frame: f, style }, lines, font, color, alpha) {
+  const { size } = style;
   const to = mover({ a: f.angle, ox: f.x + f.w / 2, oy: f.y + f.h / 2 }), c = Math.cos(f.angle * Math.PI / 180), s = Math.sin(f.angle * Math.PI / 180);
-  const body = lines.map(({ hex, x }, i) => `${[c, s, s, -c, ...to(f.x + x, f.y + (i * LINE + BASE) * size)].map(five).join(' ')} Tm ${hex} Tj`).join('\n');
+  const body = lines.map(({ hex, x }, i) => `${[c, s, s, -c, ...to(f.x + x, f.y + (i * LINE + fontFor(style).base) * size)].map(five).join(' ')} Tm ${hex} Tj`).join('\n');
   pen.globalAlpha = alpha;
   pen.put(`BT ${rgb(color)} rg /${font} ${five(size)} Tf ${body} ET`);
 }

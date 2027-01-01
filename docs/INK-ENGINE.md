@@ -13,6 +13,8 @@ For each sample, `StrokeBuilder.add(x, y, pressure, time)`:
 
 `finish()` adds the true lift point, because smoothing trails the nib.
 
+A fountain pen has three settings, in `FEEL`. Steadying changes the 62% in step 2, from 85% to 25%. Pressure stretches or flattens the stored pressure about 0.5. Pointed ends fades it in over the first points and, once the pen lifts, out over the last. At its normal settings the pen writes exactly as it did before it had any. See D32.
+
 ## From a stroke to pixels
 
 A `Ribbon` joins the midpoints of neighbouring samples with quadratic curves, samples those curves, and writes a disc at each sample and a quad between each pair.

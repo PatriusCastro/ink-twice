@@ -156,7 +156,7 @@ test('a backup carries pictures and every object, under new ids', async () => {
 test('an old backup gains an empty list, and hostile objects are dropped or cleaned', () => {
   const { book, pages: [p] } = newNotebook(), give = (objects) => fromBackup(toBackup([{ book, pages: [{ ...p, objects }] }]), (id) => id)[0].pages[0].objects;
   assert.deepEqual(fromBackup(JSON.stringify({ format: 'inktwice', schema: 2, notebooks: [{ book, pages: [OLD] }] }))[0].pages[0].objects, []);
-  assert.equal(SCHEMA, 5);
+  assert.equal(SCHEMA, 6);
   assert.deepEqual(give([null, 7, {}, { type: 'script' }, { type: 'shape', shape: 'constructor', pts: [] }, { type: 'shape', shape: 'line', pts: [0, 0, null, 1] }, { ...text(), text: { a: 1 } }, { ...text(), frame: frame(0, 0, -5, 5) }, { ...image(), crop: [0, 0, 3, 1] }, { ...tape(), frame: null }]), []);
   const [t] = give([{ ...text(), layer: 'x', style: { size: 1e9, color: 'url(x)', bold: 'yes', align: '<b>' }, extra: '<img>' }]);
   assert.deepEqual([t.layer, t.style, 'extra' in t], [1, { size: 1000, color: '#1d2b6b', bold: false, align: 'left' }, false]);
@@ -173,7 +173,7 @@ test('a picture file is known by its bytes', () => {
 
 test('everything reaches the PDF: text as text, a cropped picture, a shape, and tape on top', async () => {
   const { book } = newNotebook(), a = newPage(book), b = newPage(book);
-  a.objects = [tape(), text({ text: 'hi (you)', frame: frame(50, 60, 100, 20, 90) }), image({ crop: [0.5, 0, 1, 1] }), shape('rect', [0, 0, 9, 0, 9, 9, 0, 9]), text({ text: 'λ' })];
+  a.objects = [tape(), text({ text: 'hi (you)', frame: frame(50, 60, 100, 20, 90) }), image({ crop: [0.5, 0, 1, 1] }), shape('rect', [0, 0, 9, 0, 9, 9, 0, 9]), text({ text: 'λ' }), text({ text: 'typed', style: { size: 12, color: '#15171f', bold: true, align: 'left', font: 'mono' } }), text({ text: 'by hand', style: { size: 12, color: '#15171f', bold: false, align: 'left', font: 'hand' } })];
   a.strokes = [ink([5, 5, 0.5])];
   b.objects = [image({ fileId: 'missing' }), image(), text({ layer: 1, text: 'second' })];
   const drawn = [], run = (pass) => exportPdf(book, [a, b], { pass, load: async (p) => p, getFile: async (id) => (id === 'missing' ? undefined : { type: 'image/png', bytes: new Blob([PNG]) }), drawn: async (o) => { drawn.push(o.text); return PNG; } });
@@ -183,10 +183,11 @@ test('everything reaches the PDF: text as text, a cropped picture, a shape, and 
   assert.ok(one.includes(`<${hex}> Tj`), 'text is text');
   assert.ok(/ 0 1 1 (-?0) [\d.]+ [\d.]+ Tm/.test(one), 'and turned with its box');
   assert.ok(one.includes('160 0 0 40 20 140 cm') || one.includes('160 0 0 -40 20 140 cm'), 'a crop shows part of a larger picture');
-  assert.deepEqual(drawn, ['λ']);
+  assert.deepEqual(drawn, ['λ', 'by hand']); // what PDF readers have no letters for goes in as a picture
   const at = ['Picture', '0 0 1 RG', '1 0 0 RG', 'Tj', '1 0.81 0.23 rg'].map((s) => one.indexOf(s));
   assert.deepEqual(at, [...at].sort((x, y) => x - y));
   assert.ok(!at.includes(-1));
-  assert.ok(doc.getPage(0).node.Resources().lookup(PDFName.of('Font')).has(PDFName.of('InkTwiceSans')));
+  assert.ok(doc.getPage(0).node.Resources().lookup(PDFName.of('Font')).has(PDFName.of('InkTwiceHelvetica')));
+  assert.ok(doc.getPage(0).node.Resources().lookup(PDFName.of('Font')).has(PDFName.of('InkTwiceCourierBold')));
   assert.ok(!ops(1).includes('Tj') && ops(1).includes('InkTwicePicture'), 'the second pass stays out, and a lost picture stops nothing');
 });

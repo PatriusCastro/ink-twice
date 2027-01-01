@@ -33,6 +33,7 @@
   <div id="tools">
     <div id="searchbox" role="search"><i data-icon="search"></i><input id="query" type="search" aria-label="Search" placeholder="Search notebooks, typed text and PDFs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="clearquery" aria-label="Clear the search" hidden></button></div>
     <button id="sort"></button>
+    <button id="account" hidden></button>
     <div id="filters" role="group" aria-label="Show only"></div>
   </div>
   <p id="say" role="status" hidden></p>
@@ -42,6 +43,7 @@
       <p id="note"></p>
       <button id="backupall" data-icon="backup">Back up everything</button>
       <button id="restore" data-icon="restore">Restore a backup</button>
+      <button id="install" data-icon="install" hidden>Install app</button>
       <button id="bin" hidden></button>
     </div>
   </section>
@@ -83,6 +85,13 @@
   </div>
 </main>
 
+<main id="viewer" hidden>
+  <header><h1 id="viewname">Ink Twice</h1><p id="viewsay" role="status">Opening</p></header>
+  <div id="sheets"></div>
+</main>
+
+<dialog id="cloud" aria-labelledby="cloudtitle"></dialog>
+
 <dialog id="sheet">
   <form method="dialog">
     <h2>New notebook</h2>
@@ -90,7 +99,7 @@
     <div id="tagging"><label>Tags, with commas between<input id="tags" maxlength="400" placeholder="biology, exam" autocomplete="off" autocapitalize="off"></label><div id="knowntags" role="group" aria-label="Your tags"></div></div>
     <div id="cover"><span id="sample"></span><div role="group" aria-label="Cover colour" id="bindings"></div><div role="group" aria-label="Cover picture" id="pictures"></div></div>
     <div id="inside"><div id="papers" aria-label="Paper"></div>
-    <label id="sizes">Page size<select id="size"><option value="a4">A4</option><option value="letter">Letter</option><option value="wide">A4, sideways</option><option value="square">Square</option></select></label></div>
+    <div id="sizes"></div></div>
     <div class="go"><button type="button" id="cancel" data-icon="close">Cancel</button><button id="make" class="main">Create notebook</button></div>
   </form>
 </dialog>
@@ -110,6 +119,7 @@
   <form method="dialog">
     <h2 id="asktitle"></h2>
     <p id="asknote"></p>
+    <div id="askbody"></div>
     <label id="asklabel">Name<input id="answer" maxlength="120" autocomplete="off"></label>
     <div class="go"><button type="button" id="askno" data-icon="close">Cancel</button><button class="main" id="askyes"></button></div>
   </form>

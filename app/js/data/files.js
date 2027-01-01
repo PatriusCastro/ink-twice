@@ -4,14 +4,14 @@ import { pdfPage } from '../core/model.js';
 import { openPdf } from './pdf.js';
 import * as store from './store.js';
 
+/** The sha256 of an ArrayBuffer, or '' on plain http, where browsers offer no hashing. Sync names those files before it sends them. */
+export const sha256 = async (buffer) => (globalThis.crypto?.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))].map((b) => b.toString(16).padStart(2, '0')).join('') : '');
+
 /** A record for these bytes, reusing the stored one if this file was added before. kind is 'pdf', 'image' or 'audio'. */
 export async function fileRecord(blob, name, kind, type) {
   // Its own copy, never a slice: WebKit can store the whole file a slice was cut from, and a restored PDF would become the entire backup.
-  const buffer = await blob.arrayBuffer(), bytes = new Blob([buffer], { type });
-  // shortcut: crypto.subtle is missing on plain http, so over Wi-Fi a file goes unhashed and is never shared. Phase 6 must hash those.
-  const sha256 = globalThis.crypto?.subtle
-    ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))].map((b) => b.toString(16).padStart(2, '0')).join('') : '';
-  return (sha256 && await store.fileBySha(sha256)) || { id: newId('f'), kind, name: String(name).slice(0, 200), type, bytes, sha256 };
+  const buffer = await blob.arrayBuffer(), bytes = new Blob([buffer], { type }), sha = await sha256(buffer);
+  return (sha && await store.fileBySha(sha)) || { id: newId('f'), kind, name: String(name).slice(0, 200), type, bytes, sha256: sha };
 }
 export const pdfFile = (blob, name) => fileRecord(blob, name, 'pdf', 'application/pdf');
 

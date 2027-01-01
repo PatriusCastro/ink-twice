@@ -1,3 +1,5 @@
+@font-face { font-family: 'Ink Twice Hand'; font-weight: 400; src: url(vendor/kalam/kalam-400.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: 'Ink Twice Hand'; font-weight: 700; src: url(vendor/kalam/kalam-700.woff2) format('woff2'); font-display: block; }
 /* Ink Twice. The look comes from a pencil case: picture covers, pens you pull
    out of a tray, and tabs on the paper. See docs/DESIGN.md. */
 :root {
@@ -38,6 +40,7 @@ h1, h2, p { margin: 0; }
 #up { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 14px; background: var(--card); flex: none; margin-right: -8px; }
 #library > header h1 { flex: 1 1 auto; overflow-wrap: anywhere; } #library h1.long { font-size: clamp(28px, 3.6vw, 40px); }
 #tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: -8px 0 26px; }
+#tools:not(:has(> button:not([hidden]))) { display: none; }
 #searchbox { position: relative; flex: 1 1 300px; max-width: 560px; }
 #searchbox i { position: absolute; left: 14px; top: 13px; pointer-events: none; height: 22px; } #searchbox i svg { width: 22px; height: 22px; }
 #query { appearance: none; -webkit-appearance: none; width: 100%; height: 48px; border: 0; border-radius: 14px; padding: 0 48px 0 46px; background: var(--card); } #query::placeholder { color: var(--soft); opacity: 1; } #query { text-overflow: ellipsis; } #query::-webkit-search-cancel-button { display: none; }
@@ -188,7 +191,8 @@ figcaption { display: flex; align-items: center; font-weight: 600; } figcaption 
 #library ~ #menu .more { width: auto; min-width: 210px; gap: 0; } #editor:not([hidden]) ~ #menu .more { width: min(340px, 84vw); gap: 10px; }
 .choice { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; } .choice legend { font-size: 16px; font-weight: 600; padding: 0 0 5px; }
 .choice button { flex: 1 1 auto; min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: 16px; font-weight: 600; background: var(--tint); } .choice [aria-pressed=true] { background: var(--act); color: var(--on-act); }
-.row { display: flex; flex-wrap: wrap; gap: 4px; } .inkmenu { display: grid; gap: 12px; width: 200px; }
+.row { display: flex; flex-wrap: wrap; gap: 4px; } .inkmenu { display: grid; gap: 12px; width: 200px; } .trial { width: 200px; height: 56px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); }
+.inkmenu:has(.trial) { gap: 8px; } .inkmenu:has(.trial) .slide { display: grid; grid-template-columns: 1fr; gap: 0; } .inkmenu:has(.trial) .slide input { width: 100%; height: 32px; }
 .mix, .slide { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; font-size: 16px; } .mix input { width: 52px; height: 40px; border: 0; background: none; padding: 0; } .slide input { flex: 1; accent-color: var(--hot); height: 40px; }
 .papers { display: grid; gap: 10px; } .papers .row { gap: 8px; }
 .paper { width: 58px; font-size: 14px; line-height: 1.15; display: grid; gap: 6px; align-content: start; } .paper canvas { width: 58px; border-radius: 6px; box-shadow: 0 0 0 1.5px var(--line); display: block; } .paper[aria-pressed=true] canvas { box-shadow: 0 0 0 2px var(--card), 0 0 0 5px var(--hot); } .paper[aria-pressed=true] { font-weight: 700; }
@@ -203,9 +207,20 @@ form .go { justify-content: flex-end; } form .go button { background: var(--tint
 progress { appearance: none; display: block; width: 100%; height: 12px; border: 0; border-radius: 8px; overflow: hidden; background: var(--bar); } progress::-webkit-progress-bar { background: var(--bar); } progress::-webkit-progress-value { background: light-dark(#2448c4, #8fc4ff); } progress::-moz-progress-bar { background: light-dark(#2448c4, #8fc4ff); }
 progress:indeterminate { background: repeating-linear-gradient(90deg, light-dark(#2448c4, #8fc4ff) 0 24px, var(--bar) 24px 48px) 0 0 / 48px 100%; animation: along .8s linear infinite; } progress:indeterminate::-webkit-progress-bar { background: none; } @keyframes along { to { background-position: 48px 0; } }
 #knowntags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } #knowntags:empty { display: none; } #knowntags .chip { background: var(--tint); min-height: 44px; padding: 0 13px; font-size: 16px; } #knowntags [aria-pressed=true] { background: var(--act); }
-#asknote { margin-top: -6px; } #linkpage { display: grid; grid-template-columns: 1fr 110px; gap: 16px; align-items: start; } #linkview { width: 110px; max-height: 156px; object-fit: contain; object-position: top; border-radius: 5px; box-shadow: 0 0 0 1.5px var(--line); }
+#asknote { margin-top: -6px; } #askbody { display: grid; gap: 14px; } #askbody:empty { display: none; }
+.sizer, .own { display: grid; gap: 14px; } .own { grid-template-columns: 1fr 1fr; } .own .choice, .own small { grid-column: 1 / -1; } .own .choice button { flex: 1; } .own small { font-size: 15px; line-height: 1.35; color: var(--soft); } .own input:invalid { border-color: var(--hot); }
+form .check { display: flex; align-items: center; gap: 12px; min-height: 44px; } .check input { width: 24px; height: 24px; padding: 0; flex: none; accent-color: var(--act); } #linkpage { display: grid; grid-template-columns: 1fr 110px; gap: 16px; align-items: start; } #linkview { width: 110px; max-height: 156px; object-fit: contain; object-position: top; border-radius: 5px; box-shadow: 0 0 0 1.5px var(--line); }
 .marking { width: 250px; } .marking label { display: grid; gap: 6px; font-weight: 600; font-size: 16px; } .marking input { height: 46px; border: 1.5px solid light-dark(#71819c, #8ba0c4); border-radius: 12px; padding: 0 12px; background: light-dark(#fff, #182a48); width: 100%; user-select: text; -webkit-user-select: text; }
 #busynote { font-size: 16px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+
+/* ---------- the account, and a notebook someone shared */
+#account { display: inline-flex; align-items: center; gap: 7px; min-height: 48px; padding: 0 15px 0 12px; border-radius: 14px; font-weight: 600; white-space: nowrap; }
+#cloud { width: min(540px, calc(100vw - 24px)); } #cloud form > .go { flex-wrap: wrap; } #cloud section { display: grid; gap: 10px; justify-items: start; } #cloud section > :is(p, progress, .line, .stack) { width: 100%; } #cloud h3 { margin: 0; font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+#cloud :is(section, .stack) > button, .line > button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 11px; border-radius: 12px; font-weight: 600; background: var(--tint); flex: none; } .stack { display: flex; flex-wrap: wrap; gap: 10px; }
+.line { display: flex; align-items: center; gap: 12px; } .line > svg { flex: none; } .line > div { flex: 1; display: grid; } .line strong { font-weight: 600; overflow-wrap: anywhere; } .line small { font-size: 15px; color: var(--soft); }
+.alert { color: var(--hot); font-weight: 600; } .alert:empty { display: none; }
+body.viewing { overflow-y: auto; } #viewer { max-width: 948px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom)); } #viewer h1 { font-size: clamp(28px, 4vw, 44px); line-height: 1.1; overflow-wrap: anywhere; } #viewsay { color: var(--soft); margin-top: 6px; }
+#sheets { display: grid; gap: 26px; margin-top: 24px; } #sheets figure { margin: 0; } #sheets canvas { display: block; width: 100%; background: #fff; border-radius: 6px; box-shadow: var(--float); } #sheets figcaption { text-align: center; color: var(--soft); font-size: 15px; margin-top: 8px; }
 
 /* choosing a cover */
 #cover { --on: inherit; display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px 18px; }
@@ -219,8 +234,8 @@ progress:indeterminate { background: repeating-linear-gradient(90deg, light-dark
 
 @media (min-width: 700px) {
   #sheet:has(#inside:not([hidden])) { width: 800px; }
-  #sheet form:has(#inside:not([hidden])) { grid-template-columns: 1fr 1fr; gap: 18px 32px; } #sheet form > :is(h2, .go) { grid-column: 1 / -1; }
-  #sheet form:has(#inside:not([hidden])) > #inside { grid-column: 2; grid-row: 2 / span 2; }
+  #sheet form:has(#inside:not([hidden])) { grid-template: auto auto auto 1fr auto / 1fr 1fr; gap: 18px 32px; } #sheet form:has(#inside:not([hidden])) > * { align-self: start; } #sheet form > :is(h2, .go) { grid-column: 1 / -1; }
+  #sheet form:has(#inside:not([hidden])) > #inside { grid-column: 2; grid-row: 2 / span 3; }
 }
 @media (min-width: 1080px) and (min-height: 620px) {
   #editor > header { grid-template-columns: 46px minmax(0, 1fr) auto minmax(0, 1fr); padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); } .acts { justify-self: end; }

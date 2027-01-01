@@ -45,6 +45,25 @@ export function registerWorker() {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+/** What to call this device in a list of devices. */
+export function deviceName() {
+  const a = navigator.userAgent, touch = navigator.maxTouchPoints > 1;
+  const kind = /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) || (/Macintosh/.test(a) && touch) ? 'iPad' : /Android/.test(a) ? 'Android device' : /Macintosh/.test(a) ? 'Mac' : /Windows/.test(a) ? 'Windows computer' : /CrOS/.test(a) ? 'Chromebook' : 'Computer';
+  return `${kind}, ${/Edg\//.test(a) ? 'Edge' : /Firefox\//.test(a) ? 'Firefox' : /Chrome\//.test(a) ? 'Chrome' : installed() ? 'Home Screen' : 'Safari'}`;
+}
+/** True when opened from its own icon. */
+export const installed = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+/** Sync needs hashing and locks, which browsers give to https addresses and localhost only. */
+export const canSync = !framed && window.isSecureContext && !!navigator.locks;
+export const copyText = (text) => navigator.clipboard.writeText(text);
+
+let offer = null;
+/** Chrome, Edge and Android let the page offer to install it. fn(install) runs when they do, and fn(null) once it is done. iPads have only the Share menu. */
+export function onInstallable(fn) {
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e; fn(() => offer.prompt()); });
+  addEventListener('appinstalled', () => fn(null));
+}
+
 const memory = {};
 export const prefs = {
   get(k, d) { try { const v = localStorage.getItem('inktwice.' + k); return v === null ? memory[k] ?? d : JSON.parse(v); } catch { return memory[k] ?? d; } },

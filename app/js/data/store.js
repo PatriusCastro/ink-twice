@@ -1,10 +1,10 @@
 // Local-first storage. IndexedDB when the browser allows it, memory otherwise.
 import { inkVersion, upgradeBook, upgradePage } from '../core/model.js';
 
-const NAME = 'ink-twice', VERSION = 5;
+const NAME = 'ink-twice', VERSION = 6;
 let dbp = null;
 const mem = { notebooks: new Map(), pages: new Map(), meta: new Map(), files: new Map(), texts: new Map(), folders: new Map(), readings: new Map(), recordings: new Map(), chunks: new Map() };
-const STORES = Object.keys(mem);
+const STORES = [...Object.keys(mem), 'tracks', 'marks', 'links', 'outbox'];
 export const status = { durable: true };
 
 /**
@@ -48,6 +48,12 @@ export function migrate(db, t, from) {
     recordings.createIndex('bySound', 'fileId'); // one still being made has no file, and is not in it
     db.createObjectStore('chunks', { keyPath: 'id' }); // the sound of a recording that is not finished, in pieces
   }
+  if (from < 6) { // all for sync, see data/sync.js. No old record is touched
+    db.createObjectStore('tracks', { keyPath: 'id' }).createIndex('byWaiting', 'waiting'); // one for every notebook saved since. The index has those changed since the last sync
+    db.createObjectStore('marks', { keyPath: 'id' }).createIndex('byNotebook', 'notebookId');
+    db.createObjectStore('links', { keyPath: 'id' });
+    db.createObjectStore('outbox', { keyPath: 'id' });
+  }
 }
 
 function open(on = {}) {
@@ -76,27 +82,37 @@ export async function init({ onBlocked } = {}) {
   try { await navigator.storage?.persist?.(); } catch { /* a request, not a promise */ }
 }
 
-/** Runs fn inside one transaction and resolves once it has committed. */
+/** Runs fn inside one transaction and resolves once it has committed. fn may wait, but only for the transaction's own requests. */
 async function tx(stores, mode, fn) {
   const db = await open();
   return new Promise((ok, no) => {
     const t = db.transaction(stores, mode);
-    let out;
+    let out, failed;
     t.oncomplete = () => ok(out instanceof IDBRequest ? out.result : out); // a missing record is undefined, not the request
-    t.onerror = t.onabort = () => no(t.error);
+    t.onerror = t.onabort = () => no(failed ?? t.error);
     out = fn(t);
+    if (out instanceof Promise) out.then((v) => { out = v; }, (e) => { failed = e; try { t.abort(); } catch { no(e); } });
   });
 }
+/** A request's result, for use inside a transaction. */
+export const rq = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+/** Work on everything at once, for data/sync.js. */
+export const inAll = (fn) => tx(STORES, 'readwrite', fn);
+export const look = (stores, fn) => tx(stores, 'readonly', fn);
 
 const get = (store) => async (id) => (status.durable ? tx(store, 'readonly', (t) => t.objectStore(store).get(id)) : mem[store].get(id));
 const read = get('pages');
 export const getPage = async (id) => { const p = await read(id); return p && upgradePage(p); };
 export const getMeta = get('meta');
-export const getFile = get('files');
+const fileAt = get('files'), lent = new Map();
+export const getFile = async (id) => lent.get(id) ?? fileAt(id);
+/** Makes a file findable until the page is closed, without keeping it. */
+export const lend = (file) => { lent.set(file.id, file); };
 export const getText = get('texts');
 export const getReading = get('readings');
 const all = (store) => async () => (status.durable ? tx(store, 'readonly', (t) => t.objectStore(store).getAll()) : [...mem[store].values()]);
-const books = all('notebooks');
+const books = all('notebooks'), bookAt = get('notebooks');
+export const getBook = async (id) => { const b = await bookAt(id); return b && upgradeBook(b); };
 /** Every notebook, those in the bin too. They have deletedAt. */
 export const allNotebooks = async () => (await books()).map(upgradeBook);
 export const allFolders = all('folders');
@@ -155,7 +171,7 @@ function keep(index) {
   return kept[index];
 }
 /** After pages were saved. */
-function changed(pages) {
+export function changed(pages) {
   for (const index in kept) kept[index] = kept[index].then((map) => { for (const p of pages) { const key = KEPT[index](p); if (key === undefined) map.delete(p.id); else map.set(p.id, key); } return map; });
   changes++;
 }
@@ -175,16 +191,28 @@ let changes = 0;
 export const revision = () => changes;
 
 /** What the indexes need, kept beside a page's objects and ink: its pictures, its typed words, and a code for its ink. */
-function indexed(p) {
+export function indexed({ base, ...p }) { // base is the editor's own, see catchUp() there
   return {
     ...p, fileIds: [...new Set(p.objects.filter((o) => o.type === 'image').map((o) => o.fileId))],
     words: p.objects.filter((o) => o.type === 'text').map((o) => o.text).join('\n') || undefined, inkVersion: inkVersion(p.strokes),
   };
 }
 
-/** Saves any mix of records in one transaction: all of it lands or none of it does. */
+const listeners = new Set();
+/** fn runs after every save that sync should know of. */
+export const onSave = (fn) => { listeners.add(fn); };
+const saved = () => listeners.forEach((fn) => fn());
+/** One of these records is newer in storage than the copy that was to be saved. Nothing was saved. */
+export class Stale extends Error {}
+
+/**
+ * Saves any mix of records in one transaction: all of it lands or none of it does. Notebooks and pages carry
+ * rev, which goes up at every save. An old copy is refused with Stale, so that it can never undo what another
+ * tab or device did since. Read the record again and repeat the change, or use change() below.
+ */
 export async function save({ notebooks = [], pages = [], meta = [], files = [], texts = [], folders = [], readings = [], recordings = [], chunks = [], dropPages = [], dropFolders = [], dropRecordings = [], dropChunks = [] }) {
   if (pages.some((p) => !Array.isArray(p.strokes) || !Array.isArray(p.objects))) throw new Error('refused to save a page whose ink is not loaded');
+  const given = [...notebooks, ...pages];
   pages = pages.map(indexed);
   if (!status.durable) {
     notebooks.forEach((r) => mem.notebooks.set(r.id, structuredClone(r)));
@@ -194,12 +222,38 @@ export async function save({ notebooks = [], pages = [], meta = [], files = [], 
     for (const [name, ids] of Object.entries({ folders: dropFolders, recordings: dropRecordings, chunks: dropChunks })) ids.forEach((id) => mem[name].delete(id));
     return changed(pages);
   }
-  await tx(STORES, 'readwrite', (t) => {
-    for (const [name, rows] of Object.entries({ notebooks, pages, meta, files, texts, folders, readings, recordings, chunks })) rows.forEach((r) => t.objectStore(name).put(r));
-    dropPages.forEach((id) => { t.objectStore('pages').delete(id); t.objectStore('readings').delete(id); });
-    for (const [name, ids] of Object.entries({ folders: dropFolders, recordings: dropRecordings, chunks: dropChunks })) ids.forEach((id) => t.objectStore(name).delete(id));
+  const revs = await inAll(async (t) => {
+    const s = (name) => t.objectStore(name), lost = await Promise.all(dropRecordings.map((id) => rq(s('recordings').get(id)))), home = (r) => r.notebookId ?? r.id;
+    const bookIds = new Set([...given, ...recordings, ...lost.filter(Boolean)].map(home));
+    if (folders.length) for (const b of await rq(s('notebooks').getAll())) if (folders.some((f) => f.id === b.folderId)) bookIds.add(b.id); // folders travel by name
+    // one record a notebook, however many pages are saved: { rev of the notebook, pages: { page id: rev }, todo: page ids to sync }
+    const tracks = new Map(await Promise.all([...bookIds].map(async (id) => [id, { pages: {}, todo: [], ...await rq(s('tracks').get(id)), id, waiting: id }])));
+    const revOf = (r) => (r.notebookId ? tracks.get(r.notebookId).pages[r.id] : tracks.get(r.id).rev);
+    if (given.some((r) => revOf(r) !== undefined && revOf(r) !== r.rev)) throw new Stale('another window or device changed this first');
+    const next = given.map((r) => (revOf(r) ?? r.rev ?? 0) + 1), now = new Map(given.map((r, i) => [r.id, next[i]]));
+    given.forEach((r, i) => { const k = tracks.get(home(r)); if (r.notebookId) { k.pages[r.id] = next[i]; k.todo.push(r.id); } else k.rev = next[i]; });
+    for (const k of tracks.values()) s('tracks').put({ ...k, todo: [...new Set(k.todo)] });
+    const rows = { notebooks: notebooks.map((b) => ({ ...b, rev: now.get(b.id) })), pages: pages.map((p) => ({ ...p, rev: now.get(p.id) })), meta, files, texts, folders, readings, recordings, chunks };
+    for (const [name, list] of Object.entries(rows)) list.forEach((r) => s(name).put(r));
+    for (const id of dropPages) {
+      const k = await rq(s('marks').get(id));
+      if (k) s('marks').put({ id, notebookId: k.notebookId, dropped: true }); // if the page comes back from elsewhere, all of it must be fetched again
+      for (const name of ['pages', 'readings']) s(name).delete(id);
+    }
+    for (const [name, ids] of Object.entries({ folders: dropFolders, recordings: dropRecordings, chunks: dropChunks })) ids.forEach((id) => s(name).delete(id));
+    return next;
   });
+  given.forEach((r, i) => { r.rev = revs[i]; });
   changed(pages);
+  if (given.length || recordings.length || dropRecordings.length || folders.length) saved();
+}
+
+/** Changes notebooks as they are stored now, not as some list last saw them. fn(book) gives the new record. Ids that are gone are passed over. */
+export async function change(ids, fn, more = {}) {
+  for (;;) {
+    const books = (await Promise.all(ids.map(getBook))).filter(Boolean);
+    try { return await save({ ...more, notebooks: books.map(fn) }); } catch (e) { if (!(e instanceof Stale)) throw e; }
+  }
 }
 
 /** Removes a notebook for good, with its recordings and every page that belongs to it, listed or not. */
@@ -210,14 +264,21 @@ export async function removeNotebook(book) {
     for (const r of mem.recordings.values()) if (r.notebookId === book.id) { mem.recordings.delete(r.id); for (const id of mem.chunks.keys()) if (id.startsWith(r.id + '.')) mem.chunks.delete(id); }
     return changed([]);
   }
-  await tx(['notebooks', 'pages', 'readings', 'recordings', 'chunks'], 'readwrite', (t) => {
+  await inAll(async (t) => {
     t.objectStore('notebooks').delete(book.id);
     const pages = t.objectStore('pages'), recordings = t.objectStore('recordings');
+    t.objectStore('tracks').delete(book.id);
+    t.objectStore('marks').index('byNotebook').getAllKeys(book.id).onsuccess = (e) => e.target.result.forEach((id) => t.objectStore('marks').delete(id));
+    const link = await rq(t.objectStore('links').get(book.id));
+    if (link) t.objectStore('links').put({ id: link.id, cursor: 0, gone: Date.now(), ...(binned(link) ? {} : { unsaid: [link.clock + 1, book.deletedAt ?? Date.now()] }) }); // sync tells the server, which may say that it was put back elsewhere
     recordings.index('byNotebook').getAllKeys(book.id).onsuccess = (e) => e.target.result.forEach((id) => { recordings.delete(id); t.objectStore('chunks').delete(piecesOf(id)); });
     pages.index('byNotebook').getAllKeys(book.id).onsuccess = (e) => e.target.result.forEach((id) => { pages.delete(id); t.objectStore('readings').delete(id); });
   });
   changed([]);
+  saved();
 }
+/** True if everyone in sync knows that this notebook is in the bin. */
+const binned = (link) => !!link.fields.find(([key]) => key === link.id + ' deletedAt')?.[1][2];
 
 /** Empties the bin of everything deleted before a time. Returns how many notebooks went. */
 export async function emptyBin(before = Infinity) {

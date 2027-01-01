@@ -23,23 +23,26 @@ function fakeDb(existing = []) {
   return { made, db: { createObjectStore: (n) => { assert.ok(!(n in stores), `${n} made twice`); stores[n] = n; made.push(n); return store(n); } }, t: { objectStore: (n) => { assert.ok(n in stores); return store(n); } } };
 }
 
-const V4 = ['folders', 'readings', 'pages.byWords', 'pages.byInk', 'pages.byPdfPage'], V5 = ['recordings', 'recordings.byNotebook', 'recordings.bySound', 'chunks'];
+const V4 = ['folders', 'readings', 'pages.byWords', 'pages.byInk', 'pages.byPdfPage'], V5 = ['recordings', 'recordings.byNotebook', 'recordings.bySound', 'chunks'], V6 = ['tracks', 'tracks.byWaiting', 'marks', 'marks.byNotebook', 'links', 'outbox'];
 test('a version 1 database keeps its stores and gains the new ones', () => {
   const old = fakeDb(['notebooks', 'pages', 'meta']);
   migrate(old.db, old.t, 1);
-  assert.deepEqual(old.made, ['files', 'files.bySha', 'texts', 'pages.bySize', 'pages.byFile', 'pages.byPicture', ...V4, ...V5]);
+  assert.deepEqual(old.made, ['files', 'files.bySha', 'texts', 'pages.bySize', 'pages.byFile', 'pages.byPicture', ...V4, ...V5, ...V6]);
   const last = fakeDb(['notebooks', 'pages', 'meta', 'files', 'texts']);
   migrate(last.db, last.t, 2);
-  assert.deepEqual(last.made, ['pages.byPicture', ...V4, ...V5]);
+  assert.deepEqual(last.made, ['pages.byPicture', ...V4, ...V5, ...V6]);
   const objects = fakeDb(['notebooks', 'pages', 'meta', 'files', 'texts']);
   migrate(objects.db, objects.t, 3);
-  assert.deepEqual(objects.made, [...V4, 'pages read', ...V5], 'only version 3 can hold typed text that is not listed yet');
+  assert.deepEqual(objects.made, [...V4, 'pages read', ...V5, ...V6], 'only version 3 can hold typed text that is not listed yet');
   const find = fakeDb(['notebooks', 'pages', 'meta', 'files', 'texts', 'folders', 'readings']);
   migrate(find.db, find.t, 4);
-  assert.deepEqual(find.made, V5, 'version 5 reads and rewrites nothing');
+  assert.deepEqual(find.made, [...V5, ...V6], 'version 5 reads and rewrites nothing');
+  const sound = fakeDb(['notebooks', 'pages', 'meta', 'files', 'texts', 'folders', 'readings', 'recordings', 'chunks']);
+  migrate(sound.db, sound.t, 5);
+  assert.deepEqual(sound.made, V6, 'nor does version 6');
   const fresh = fakeDb();
   migrate(fresh.db, fresh.t, 0);
-  assert.deepEqual(fresh.made.filter((n) => !n.includes('.')), ['notebooks', 'pages', 'meta', 'files', 'texts', 'folders', 'readings', 'recordings', 'chunks']);
+  assert.deepEqual(fresh.made.filter((n) => !n.includes('.')), ['notebooks', 'pages', 'meta', 'files', 'texts', 'folders', 'readings', 'recordings', 'chunks', 'tracks', 'marks', 'links', 'outbox']);
 });
 
 test('a page whose ink is not loaded can never be saved over the real one', async () => {

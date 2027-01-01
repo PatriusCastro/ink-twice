@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Camera } from '../app/js/core/camera.js';
 import { inPolygon, segmentSegment } from '../app/js/core/geometry.js';
-import { Ribbon, StrokeBuilder, makeStroke, outline, transformStroke } from '../app/js/core/ink.js';
+import { FEEL, Ribbon, StrokeBuilder, makeStroke, outline, transformStroke } from '../app/js/core/ink.js';
 import { History, diff, newNotebook } from '../app/js/core/model.js';
 import { caught, rubOut, touches } from '../app/js/core/select.js';
 import { fromBackup, toBackup } from '../app/js/data/backup.js';
@@ -124,4 +124,23 @@ test('restore refuses strangers and cleans hostile values', () => {
   const [r] = fromBackup(toBackup([{ book, pages }]));
   assert.equal(r.pages[0].strokes.length, 1);
   assert.equal(r.pages[0].strokes[0].color, '#1d2b6b');
+});
+
+test('a fountain pen set to normal writes exactly as it always has', () => {
+  const write = (style) => { const b = new StrokeBuilder(style, true); for (let i = 0; i < 40; i++) b.add(i * 3, Math.sin(i / 3) * 8, 0.2 + (i % 10) / 14, i * 8); return b.finish().pts; };
+  const style = { ...pen, tool: 'fountain' };
+  assert.deepEqual(write({ ...style, feel: FEEL }), write(style));
+  assert.deepEqual(write(style).slice(0, 9), [0, 0, 0.2, 1.86, 1.62, 0.22, 4.43, 3.68, 0.26]); // from before there were settings
+});
+
+test('the pen settings do what they say', () => {
+  const write = (feel, n = 60) => { const b = new StrokeBuilder({ ...pen, tool: 'fountain', feel }, true); for (let i = 0; i < n; i++) b.add(i * 3, i % 2, 0.2 + 0.6 * (i / n), i * 8); return b.finish().pts; };
+  const p = (pts) => pts.filter((_, i) => i % 3 === 2), spread = (l) => Math.max(...l) - Math.min(...l), wobble = (pts) => spread(pts.filter((_, i) => i % 3 === 1).slice(10, 50));
+  assert.equal(spread(p(write({ press: 0 }))), 0);
+  assert.ok(spread(p(write({ press: 1 }))) > spread(p(write({ press: 0.5 }))) * 1.4);
+  const sharp = p(write({ press: 0, point: 1 }));
+  assert.deepEqual([sharp[0], sharp.at(-1), sharp[30]], [0, 0, 0.5]);
+  assert.ok(wobble(write({ steady: 1 })) < wobble(write({ steady: 0.5 })) && wobble(write({ steady: 0.5 })) < wobble(write({ steady: 0 })));
+  assert.ok(p(write({ press: 0, point: 1 }, 1))[0] === 0.5, 'a dot stays round');
+  for (const pts of [write({ press: 1, point: 1, steady: 1 }), write({ press: 0, point: 0, steady: 0 })]) assert.ok(pts.every(Number.isFinite) && p(pts).every((v) => v >= 0 && v <= 1));
 });

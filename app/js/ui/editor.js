@@ -1,15 +1,17 @@
 // The writing screen: owns the open notebook, the camera, the tools and undo.
 import { Camera, MAX_ZOOM } from '../core/camera.js';
 import { clamp, mover, overlaps, unionBounds } from '../core/geometry.js';
-import { INKS, StrokeBuilder, isInk, makeStroke, newId } from '../core/ink.js';
-import { History, PAPERS, TONES, contents, listOutline, newPage, webAddress } from '../core/model.js';
+import { FEEL, INKS, StrokeBuilder, isInk, makeStroke, newId } from '../core/ink.js';
+import { History, PAPERS, SIZES, TONES, contents, listOutline, newPage, sizeOf, webAddress } from '../core/model.js';
 import { LINK_COLOUR, caughtObject, corners, cropTo, hits, makeObject, shapeInk, sized, tapeFrame, touchesShape, transformThing } from '../core/objects.js';
 import { drawInk, drawPaper, drawStroke, pageToCanvas, showsPdf, textHeight } from '../core/render.js';
 import { caught, rubOut, touches } from '../core/select.js';
 import { adjust, level, recognise } from '../core/shapes.js';
-import { LINE } from '../core/text.js';
+import { LINE, fontFor } from '../core/text.js';
+import { catchBook, catchPage, replay } from '../core/sync.js';
 import { exportPdf } from '../data/export.js';
 import * as store from '../data/store.js';
+import { canShare, shareBook } from './account.js';
 import { pen } from './art.js';
 import { Backdrop } from './backdrop.js';
 import { handOver, isPdf, takePdf, unsaved, withProgress } from './files.js';
@@ -20,7 +22,7 @@ import { Pictures, picturesFor, takePicture, textPicture } from './pictures.js';
 import { openWeb, prefs } from './platform.js';
 import { Ruler } from './ruler.js';
 import { Sound } from './sound.js';
-import { $, ask, el, item, menu, paperPicker, toast } from './kit.js';
+import { $, ask, choice, el, item, menu, paperPicker, sizePicker, toast } from './kit.js';
 
 const INK = ['#1d2b6b', '#15171f', '#d4145a', '#0f7a5a', '#d93a1f', '#2f86d6', '#8a4b1f', '#f4f6ff'];
 const GLOW = ['#ffd400', '#ff8fb1', '#5fd6a4', '#7fc1ff', '#ff9a4d'];
@@ -40,15 +42,18 @@ const TIPS = {
   ruler: 'Drag it to move, drag an end to turn. Ink beside it runs straight.',
   lasso: 'Draw around things to pick them up. Tap a picture, a shape or text.',
 };
-const SIZES = { fountain: [1.4, 2.1, 3.4], ball: [1.2, 1.8, 2.8], marker: [12, 20, 30], eraser: [5, 10, 22], text: [12, 16, 24], tape: [14, 20, 32] };
+const WIDTHS = { fountain: [1.4, 2.1, 3.4], ball: [1.2, 1.8, 2.8], marker: [12, 20, 30], eraser: [5, 10, 22], text: [12, 16, 24], tape: [14, 20, 32] };
 const SIZE_NAMES = ['Thin', 'Medium', 'Thick'], TEXT_NAMES = ['Small', 'Medium', 'Large'];
-const DEFAULTS = { fountain: { color: INK[0], size: 2.1 }, ball: { color: INK[1], size: 1.8 }, marker: { color: GLOW[0], size: 20 }, eraser: { size: 10, whole: true }, lasso: {}, text: { color: INK[0], size: 16, bold: false, align: 'left' }, tape: { color: TAPE[0], size: 20 }, laser: {} };
+const DEFAULTS = { fountain: { color: INK[0], size: 2.1, ...FEEL }, ball: { color: INK[1], size: 1.8 }, marker: { color: GLOW[0], size: 20 }, eraser: { size: 10, whole: true }, lasso: {}, text: { color: INK[0], size: 16, bold: false, align: 'left', font: 'sans' }, tape: { color: TAPE[0], size: 20 }, laser: {} };
 const HOLD_MS = 500, HOLD_PX = 5; // resting this long within this distance asks for a clean shape
 const TAP_PX = 6, TAP_MS = 300;
 const FADE_MS = 900;
 const sheet = ({ tone }, things) => ({ tone, strokes: things.filter((s) => !s.type), objects: things.filter((s) => s.type) }); // enough of a page for drawInk
 const canDye = (s) => !['image', 'tape'].includes(s.type);
 const dye = (s, color) => (!canDye(s) ? s : s.type === 'text' ? makeObject({ ...s, style: { ...s.style, color } }) : s.type ? makeObject({ ...s, color }) : makeStroke({ ...s, color }, s.pts, s.t, s.d));
+const lookOf = (p) => [p.paper, p.tone, p.w, p.h].join(); // what a small copy of a page depends on, besides what is on it
+const baseOf = ({ w, h, paper, tone, background, strokes, objects }) => ({ w, h, paper, tone, background, strokes, objects }); // a page as storage has it
+const FONT_NAMES = [['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Typewriter'], ['hand', 'Handwritten']];
 const SLOW_MS = 13;
 const THUMB = 440; // thumbnails are 220 px wide on a Retina screen
 const KNOB = 30; // how far the turning handle hangs below a selection, in CSS pixels. Matches styles.css
@@ -65,7 +70,8 @@ export class Editor {
     this.base = $('#base');
     this.live = $('#live');
     this.cam = new Camera();
-    this.tools = { ...structuredClone(DEFAULTS), ...prefs.get('tools', {}) };
+    const kept = prefs.get('tools', {});
+    this.tools = Object.fromEntries(Object.entries(DEFAULTS).map(([id, t]) => [id, { ...t, ...kept[id] }])); // tools gain settings over time
     this.tool = prefs.get('tool', 'fountain');
     this.pages = [];
     this.dirty = new Set();
@@ -111,8 +117,9 @@ export class Editor {
 
   /** at is { page, boxes, layer }: the page to open, what to mark on it, and the pass it is in. Without it, the last page. */
   async open(book, at = null) {
+    book = await store.getBook(book.id) ?? book; // a list on screen may be a moment old
     const pages = await store.layoutOf(book);
-    Object.assign(this, { book, pages }); // together, so that one is never seen with the other's old value
+    Object.assign(this, { book, pages, was: structuredClone(book) }); // together, so that one is never seen with the other's old value
     this.history = new History();
     this.trash = new Set();
     this.mode = at?.layer ? 'memory' : 'notes';
@@ -168,22 +175,91 @@ export class Editor {
     this.timer = setTimeout(() => this.flush(), 500);
   }
 
-  async flush() {
+  /** One save at a time, so that each knows what the one before it wrote. */
+  flush() { return (this.flushing = Promise.resolve(this.flushing).catch(() => {}).then(() => this.write())); } // one that failed must not stop the next
+  async write(tries = 0) {
     if (!this.book || (!this.bookDirty && !this.dirty.size)) return;
-    const pages = [...this.dirty];
+    const pages = [...this.dirty], { book } = this;
     pages.forEach((p) => this.saving.add(p));
     this.dirty.clear();
     this.bookDirty = false;
-    this.book.pageIds = this.pages.map((p) => p.id);
+    book.pageIds = this.pages.map((p) => p.id);
+    const was = structuredClone(book), bases = pages.map(baseOf);
+    let stale = false;
     try {
-      await store.save({ notebooks: [this.book], pages });
+      await store.save({ notebooks: [book], pages });
+      this.was = was;
+      pages.forEach((p, i) => { p.base = bases[i]; });
       this.savedAt = new Date();
     } catch (e) {
       pages.forEach((p) => this.dirty.add(p));
       this.bookDirty = true;
-      toast(e?.name === 'QuotaExceededError' ? 'This device is out of space. Back up this notebook, then free some room.' : 'Could not save just now. Trying again after your next stroke.');
+      stale = e instanceof store.Stale && tries < 20;
+      if (!stale) toast(e?.name === 'QuotaExceededError' ? 'This device is out of space. Back up this notebook, then free some room.' : 'Could not save just now. Trying again after your next stroke.');
     }
     pages.forEach((p) => this.saving.delete(p));
+    if (!stale) return;
+    while (this.stroke) await new Promise((ok) => setTimeout(ok, 100)); // what undo remembers of a stroke must be from one moment
+    if (await this.catchUp(pages.map((p) => p.id))) return this.write(tries + 1);
+  }
+
+  /** Something in this notebook changed in another window or on another device. */
+  async takeIn(ids) {
+    const { book } = this;
+    while (this.stroke || this.sel?.held || this.crop?.grip) await new Promise((ok) => setTimeout(ok, 200)); // never under the pen
+    if (this.book !== book) return;
+    await (this.flushing = Promise.resolve(this.flushing).then(() => this.catchUp(ids)).catch(() => {}));
+    await this.sound.reload();
+    if (this.bookDirty) this.flush();
+  }
+
+  /** Reads what is newer in storage and repeats on top of it what this window has not saved yet. False if the notebook is gone. */
+  async catchUp(ids) {
+    const { book } = this, stored = await store.getBook(book.id), recs = new Map((await Promise.all(ids.map((id) => store.getPage(id)))).filter(Boolean).map((r) => [r.id, r]));
+    if (!stored || this.book !== book) return false;
+    const layout = new Map((await store.layoutOf(stored)).map((p) => [p.id, p])), at = this.cam.current(), here = this.pages[at], known = new Map([...this.pages, ...this.history.done.concat(this.history.undone).flatMap((e) => (e.type === 'pages' ? [...e.before, ...e.after] : []))].map((p) => [p.id, p]));
+    if (this.book !== book) return false;
+    // nothing below waits, so the pen cannot get between reading memory and writing it
+    book.pageIds = this.pages.map((p) => p.id);
+    const next = catchBook(this.was, book, stored), before = this.pages;
+    for (const k of Object.keys(book)) if (!(k in next)) delete book[k];
+    Object.assign(book, next);
+    this.was = structuredClone(stored);
+    let moved = false;
+    for (const [id, rec] of recs) {
+      const page = known.get(id);
+      if (!page || (page.strokes && page.rev === rec.rev)) continue;
+      if (page.strokes) {
+        if (this.typing?.page === page && page.base) this.typing.before = contents(catchPage(page.base, { ...page, ...this.typing.before }, rec));
+        const old = lookOf(page), sel = this.sel?.page === page && this.sel, typing = this.typing?.page === page && this.typing;
+        const now = page.base ? catchPage(page.base, page, rec) : { ...rec, strokes: replay([], page.strokes, rec.strokes), objects: replay([], page.objects, rec.objects) };
+        if (!now.background) delete page.background;
+        Object.assign(page, { w: now.w, h: now.h, paper: now.paper, tone: now.tone, ...(now.background ? { background: now.background } : {}), ...contents(now) });
+        if (sel && !sel.things.every((s) => page.strokes.includes(s) || page.objects.includes(s))) { this.sel = this.crop = null; for (const q of ['#sel', '#selmenu', '#cropmenu']) $(q).hidden = true; } // it was deleted elsewhere
+        if (typing && typing.changed && typing.o.text.trim() && !page.objects.includes(typing.o)) page.objects = [...page.objects, typing.o]; // what is being typed stays
+        moved ||= lookOf(page) !== old;
+        page.rev = rec.rev;
+        page.base = baseOf(rec);
+      } else if (page.w !== rec.w || page.h !== rec.h) { Object.assign(page, { w: rec.w, h: rec.h }); moved = true; }
+    }
+    const pages = next.pageIds.map((id) => known.get(id) ?? layout.get(id)).filter(Boolean);
+    if (pages.map((p) => p.id).join() !== before.map((p) => p.id).join()) {
+      this.pages = pages.length ? pages : before;
+      moved = true;
+      for (const p of this.pages) this.trash.delete(p.id);
+      if (this.sel && !this.pages.includes(this.sel.page)) this.deselect();
+    }
+    if (moved) {
+      const z = this.cam.z, y = this.cam.frames[at] && this.cam.y - this.cam.frames[at].y;
+      this.cam.layout(this.pages);
+      const i = this.pages.indexOf(here);
+      if (i >= 0 && y !== undefined) this.cam.y = this.cam.frames[i].y + y; // what is being read stays where it is
+      this.cam.z = z;
+      this.cam.settle();
+    }
+    this.sync();
+    this.redraw();
+    return true;
   }
 
   // ---------- loading pages as they are needed
@@ -200,7 +276,7 @@ export class Editor {
     if (!this.loading.has(page)) {
       this.loading.set(page, store.getPage(page.id).then((rec) => {
         if (!rec || page.strokes) return;
-        Object.assign(page, { ...rec, ...page, ...contents(rec) }); // what is already in memory is newer
+        Object.assign(page, { ...rec, ...page, ...contents(rec), rev: rec.rev, base: baseOf(rec) }); // what is already in memory is newer
         this.redraw(this.moving);
       }).catch(() => toast('This page could not be opened. Close the notebook and open it again.')).finally(() => this.loading.delete(page)));
     }
@@ -216,7 +292,7 @@ export class Editor {
     const near = this.around(1), keep = new Set([...this.around(FAR), ...this.dirty, ...this.saving, this.sel?.page, this.typing?.page, this.crop?.page]);
     for (const e of [...this.history.done, ...this.history.undone]) keep.add(e.page); // undo holds this ink anyway
     near.forEach((p) => this.load(p));
-    for (const p of this.pages) if (p.strokes && !keep.has(p)) p.strokes = p.objects = null;
+    for (const p of this.pages) if (p.strokes && !keep.has(p)) p.strokes = p.objects = p.base = null;
     const on = this.cam.visible(), a = this.cam.toWorld(0, 0), b = this.cam.toWorld(this.cam.vw, this.cam.vh);
     const seen = on.map((i) => {
       const f = this.cam.frames[i];
@@ -293,8 +369,8 @@ export class Editor {
   proxy(page) {
     const pdf = this.backdrop.picture(page), { pale, offset } = this.sound, heard = pale && offset;
     let p = this.proxies.get(page.id);
-    if (!p || p.ink !== page.strokes || p.objects !== page.objects || p.pics !== this.pics.rev || p.heard !== heard || p.mode !== this.mode || p.paper !== page.paper + page.tone || (pdf && p.pdf !== pdf)) {
-      p = { ink: page.strokes, objects: page.objects, pics: this.pics.rev, heard, mode: this.mode, paper: page.paper + page.tone, pdf, canvas: pageToCanvas(page, 900, this.mode, p?.canvas, pdf, this.pics.of, pale) };
+    if (!p || p.ink !== page.strokes || p.objects !== page.objects || p.pics !== this.pics.rev || p.heard !== heard || p.mode !== this.mode || p.paper !== lookOf(page) || (pdf && p.pdf !== pdf)) {
+      p = { ink: page.strokes, objects: page.objects, pics: this.pics.rev, heard, mode: this.mode, paper: lookOf(page), pdf, canvas: pageToCanvas(page, 900, this.mode, p?.canvas, pdf, this.pics.of, pale) };
       this.proxies.delete(page.id);
       this.proxies.set(page.id, p);
       if (this.proxies.size > 5) { const [id, old] = this.proxies.entries().next().value; old.canvas.width = old.canvas.height = 0; this.proxies.delete(id); }
@@ -381,7 +457,7 @@ export class Editor {
     this.stroke = { i, page, before: contents(page), at: pt, from: pt, x0: x, y0: y };
     if (isInk(tool)) {
       const path = new Path2D(), { color, size } = this.tools[tool];
-      const builder = new StrokeBuilder({ tool, color, size, layer: this.layer }, type === 'pen', path);
+      const builder = new StrokeBuilder({ tool, color, size, layer: this.layer, feel: this.tools.fountain }, type === 'pen', path);
       const rule = this.ruler.edge(pt, INKS[tool].radius(size, 0.5) * this.cam.z), q = rule ? this.local(rule(pt), i) : { x, y };
       builder.add(q.x, q.y, pt.p, pt.t);
       const s = Object.assign(this.stroke, { kind: 'ink', builder, path, ahead: [], rule, rest: pt, since: performance.now() });
@@ -731,14 +807,27 @@ export class Editor {
     this.sync();
   }
 
+  /** Lays the pages out again after one changed its size, or the list changed. */
+  relay(page) {
+    this.cam.layout(this.pages);
+    if (page) this.cam.showPage(this.pages.indexOf(page), Math.min(this.cam.z, this.cam.fitZoom()));
+    this.cam.settle();
+  }
+
   undo() { this.step('undo'); }
   redo() { this.step('redo'); }
   step(way) {
     if (this.stroke) return;
     this.deselect();
     const entry = this.history[way]((e, state) => {
-      if (e.type !== 'pages') Object.assign(e.page, state);
-      else { this.pages = state; this.cam.layout(state); this.cam.settle(); }
+      const from = way === 'undo' ? e.after : e.before; // only this entry's own change is repeated: ink from elsewhere stays
+      if (e.type === 'ink') Object.assign(e.page, { strokes: replay(from.strokes, state.strokes, e.page.strokes), objects: replay(from.objects, state.objects, e.page.objects) });
+      else if (e.type === 'pages') {
+        state = this.pages.length === from.length && this.pages.every((p, i) => p === from[i]) ? state : replay(from, state, this.pages);
+        if (!state.length) state = this.pages;
+        this.pages = state;
+      } else Object.assign(e.page, state);
+      if (e.type === 'pages' || state.w) this.relay();
       if (e.type === 'pages') { this.trash = new Set([...e.before, ...e.after].filter((p) => !state.includes(p)).map((p) => p.id)); state.forEach((p) => p.strokes && this.dirty.add(p)); } // a page without ink in memory is already saved
       this.touch(e.page);
     });
@@ -891,11 +980,11 @@ export class Editor {
   type(page, o, x = 0, y = 0) {
     this.deselect();
     if (this.tool !== 'text') this.setTool('text');
-    const before = contents(page), { color, size, bold, align } = this.tools.text;
-    if (o) { Object.assign(this.tools.text, o.style); this.sync(); }
+    const before = contents(page), { color, size, bold, align, font } = this.tools.text;
+    if (o) { Object.assign(this.tools.text, { font: 'sans' }, o.style); this.sync(); }
     else {
       const left = clamp(x, 8, Math.max(8, page.w - 88));
-      o = this.fitText({ type: 'text', layer: this.layer, text: '', frame: { x: left, y: y - size * LINE / 2, w: clamp(page.w - left - 24, 80, 320), h: size, angle: 0 }, style: { color, size, bold, align } });
+      o = this.fitText({ type: 'text', layer: this.layer, text: '', frame: { x: left, y: y - size * LINE / 2, w: clamp(page.w - left - 24, 80, 320), h: size, angle: 0 }, style: { color, size, bold, align, font } });
     }
     this.typing = { page, o, before };
     const field = $('#typing');
@@ -922,7 +1011,7 @@ export class Editor {
     const t = this.typing;
     if (!t) return;
     const { frame, style } = t.o, f = this.cam.frames[this.pages.indexOf(t.page)], [x, y] = corners(frame)[0], p = this.cam.toScreen(f.x + x, f.y + y);
-    Object.assign($('#typing').style, { transform: `translate(${p.x}px, ${p.y}px) rotate(${frame.angle}deg) scale(${this.cam.z})`, width: frame.w + 'px', height: frame.h + 'px', fontSize: style.size + 'px', fontWeight: style.bold ? 700 : 400, textAlign: style.align === 'centre' ? 'center' : style.align, color: style.color });
+    Object.assign($('#typing').style, { transform: `translate(${p.x}px, ${p.y}px) rotate(${frame.angle}deg) scale(${this.cam.z})`, width: frame.w + 'px', height: frame.h + 'px', fontFamily: fontFor(style).css, fontSize: style.size + 'px', fontWeight: style.bold ? 700 : 400, textAlign: style.align === 'centre' ? 'center' : style.align, color: style.color });
   }
 
   finishTyping() {
@@ -1140,10 +1229,27 @@ export class Editor {
     this.drawPagesPanel();
   }
 
-  setPaper(change) {
-    const page = this.pages[this.cam.current()], before = { paper: page.paper, tone: page.tone };
+  /** A page may shrink only as far as what is on it, so that nothing is ever out of sight beyond its edge. */
+  async askSize(page) {
+    const reach = [...page.strokes, ...page.objects].reduce(([x, y], { box }) => [Math.max(x, box[2]), Math.max(y, box[3])], [0, 0]), least = [Math.min(page.w, reach[0]), Math.min(page.h, reach[1])];
+    const now = Object.keys(SIZES).find((id) => SIZES[id][0] === page.w && SIZES[id][1] === page.h) ?? [page.w, page.h], size = sizePicker(now, least);
+    const also = el('label', 'check'), tick = el('input');
+    tick.type = 'checkbox';
+    also.append(tick, 'New pages get this size too');
+    if (!await ask({ title: 'Page size', note: 'What is on the page stays where it is. Other pages keep their size.', body: [size.box, also], yes: ['check', 'Change size'] }) || !this.pages.includes(page)) return;
+    const [w, h] = sizeOf(size.read());
+    if (tick.checked) { this.book.size = size.read(); this.touch(); }
+    if (w === page.w && h === page.h) return;
+    this.setPaper({ w, h }, page);
+    toast('Page size changed.', 'Undo', () => this.undo());
+  }
+
+  /** Changes paper, tone or size. */
+  setPaper(change, page = this.pages[this.cam.current()]) {
+    const before = Object.fromEntries(Object.keys(change).map((k) => [k, page[k]]));
     Object.assign(page, change);
-    this.history.push({ type: 'paper', page, before, after: { ...before, ...change } });
+    this.history.push({ type: 'paper', page, before, after: change });
+    if (change.w) this.relay(page);
     this.touch(page);
     this.sync();
     this.redraw();
@@ -1162,7 +1268,7 @@ export class Editor {
       const t = this.tools[this.tool];
       if (b.id === 'addpicture') return $('#picturefile').click();
       if (b.id === 'rulerbtn') return this.toggleRuler();
-      if (b.dataset.tool) { if (b.dataset.tool === this.tool && SIZES[this.tool]) this.toolMenu(b); else this.setTool(b.dataset.tool); return; }
+      if (b.dataset.tool) { if (b.dataset.tool === this.tool && WIDTHS[this.tool]) this.toolMenu(b); else this.setTool(b.dataset.tool); return; }
       if (b.dataset.color) t.color = b.dataset.color;
       if (b.dataset.size) t.size = +b.dataset.size;
       if (b.dataset.whole) t.whole = b.dataset.whole === 'yes';
@@ -1273,23 +1379,49 @@ export class Editor {
       mix.append(input);
       box.append(row, mix);
     }
-    const s = SIZES[this.tool], slide = el('label', 'slide', this.tool === 'text' ? 'Size' : 'Width'), range = el('input');
-    Object.assign(range, { type: 'range', id: 'width', min: s[0] * 0.5, max: s[2] * 2, step: 0.1, value: t.size });
-    range.oninput = () => { t.size = +range.value; this.saveTools(); };
-    slide.append(range);
-    box.append(slide);
+    const s = WIDTHS[this.tool], slider = (name, key, min, max, step) => {
+      const slide = el('label', 'slide', name), range = el('input');
+      Object.assign(range, { type: 'range', id: key === 'size' ? 'width' : key, min, max, step, value: t[key] });
+      range.oninput = () => { t[key] = +range.value; this.saveTools(); this.tryPen(box); };
+      slide.append(range);
+      return slide;
+    };
+    box.append(slider(this.tool === 'text' ? 'Size' : 'Width', 'size', s[0] * 0.5, s[2] * 2, 0.1));
+    if (this.tool === 'fountain') {
+      const view = el('canvas', 'trial');
+      view.ariaHidden = true;
+      box.prepend(view);
+      box.append(slider('Pressure', 'press', 0, 1, 0.05), slider('Pointed ends', 'point', 0, 1, 0.05), slider('Steadying', 'steady', 0, 1, 0.05),
+        item('again', 'Back to normal', () => { Object.assign(t, FEEL); this.saveTools(); this.toolMenu(at); }));
+      this.tryPen(box);
+    }
     if (this.tool === 'text') {
-      box.append(choice('Weight', [['no', 'Regular'], ['yes', 'Bold']], t.bold ? 'yes' : 'no', (v) => { t.bold = v === 'yes'; this.saveTools(); }),
+      const fonts = choice('Font', FONT_NAMES, t.font, (v) => { t.font = v; this.saveTools(); });
+      [...fonts.querySelectorAll('button')].forEach((b, i) => { b.style.fontFamily = fontFor({ font: FONT_NAMES[i][0] }).css; });
+      box.append(fonts, choice('Weight', [['no', 'Regular'], ['yes', 'Bold']], t.bold ? 'yes' : 'no', (v) => { t.bold = v === 'yes'; this.saveTools(); }),
         choice('Line up', [['left', 'Left'], ['centre', 'Centre'], ['right', 'Right']], t.align, (v) => { t.align = v; this.saveTools(); }));
     }
     if (this.tool === 'fountain' || this.tool === 'ball') box.append(el('small', '', 'Hold still at the end of a stroke to tidy a line, an arrow, a box, a circle or a triangle.'));
     menu.open(at, box);
   }
 
+  /** Shows at the top of the pen's menu how it writes now: the real engine, on a wave drawn light, firm and light again. */
+  tryPen(box) {
+    const c = box.querySelector('.trial');
+    if (!c) return;
+    const k = this.dpr, w = 200, h = 56, { color, size, ...feel } = this.tools.fountain, pen = new StrokeBuilder({ tool: 'fountain', color, size, feel }, true), ctx = c.getContext('2d');
+    c.width = w * k; c.height = h * k;
+    ctx.scale(k, k);
+    for (let i = 0; i <= 90; i++) pen.add(14 + i * 1.91, h / 2 + Math.sin(i / 7.2) * 15 + (i % 3 - 1) * 0.5, 0.15 + 0.8 * Math.sin((i / 90) * Math.PI) ** 2, i * 8);
+    drawStroke(ctx, pen.finish());
+  }
+
   moreMenu(at) {
     const page = this.pages[this.cam.current()], box = el('div', 'more');
-    if (page.strokes && !page.background) box.append(el('strong', '', 'Paper for this page'), paperPicker(PAPERS, TONES, page, (c) => this.setPaper(c)));
+    const plain = page.strokes && !page.background; // a PDF page is the size its PDF says
+    if (plain) box.append(el('strong', '', 'Paper for this page'), paperPicker(PAPERS, TONES, page, (c) => this.setPaper(c)));
     const list = el('div', 'items');
+    if (plain) list.append(item('size', 'Page size', () => this.askSize(page)));
     if (this.clip) list.append(item('paste', 'Paste', () => this.paste()));
     if (navigator.clipboard?.read && this.mode !== 'compare') list.append(item('paste', 'Paste a picture', () => this.pastePicture()));
     list.append(
@@ -1298,6 +1430,7 @@ export class Editor {
       item('pdf', 'Insert PDF pages here', () => $('#insertfile').click()),
       item('pdfout', 'Export as PDF', () => this.askExport()),
       item('picture', 'Save page as picture', () => this.savePicture(page)),
+      ...(canShare() ? [item('link', 'Share a link', async () => { await this.flush(); shareBook(this.book); })] : []),
       item('backup', 'Back up this notebook', async () => { if (this.sound.tape) return toast('Stop recording first, so that the backup has it.'); await this.flush(); this.onBackup(this.book); }));
     box.append(list);
     box.append(
@@ -1393,14 +1526,14 @@ export class Editor {
       if (!this.seen.has(fig) || this.stroke) return;
       const stub = fig.page, mode = this.mode, c = fig.querySelector('canvas');
       const old = fig.drawn, pdf = showsPdf(stub, mode) && this.backdrop.picture(stub);
-      if (old && old.mode === mode && (!stub.strokes || (old.ink === stub.strokes && old.objects === stub.objects && old.look === stub.paper + stub.tone))) return;
+      if (old && old.mode === mode && (!stub.strokes || (old.ink === stub.strokes && old.objects === stub.objects && old.look === lookOf(stub)))) return;
       const page = await this.full(stub);
       if (!this.seen.has(fig) || !page.strokes) return;
       const own = !pdf && showsPdf(page, mode) ? await this.backdrop.render(page, THUMB / page.w).catch(() => null) : null;
       const pics = await picturesFor(page, THUMB / page.w, mode);
       if (this.seen.has(fig)) {
         pageToCanvas(page, THUMB, mode, c, pdf?.width ? pdf : own, pics.of);
-        fig.drawn = { mode, ink: page.strokes, objects: page.objects, look: page.paper + page.tone };
+        fig.drawn = { mode, ink: page.strokes, objects: page.objects, look: lookOf(page) };
       }
       pics.free();
       if (own) own.width = own.height = 0;
@@ -1461,7 +1594,7 @@ export class Editor {
     const list = all.slice(0, 6);
     if (t.color && !list.includes(t.color)) list[list.length - 1] = t.color;
     $('#dock .inks').innerHTML = t.color ? list.map((c) => { return `<button class="ink" data-color="${c}" style="--c:${c}" aria-label="${names[all.indexOf(c)] ?? 'Mixed colour'}" aria-pressed="${c === t.color}"></button>`; }).join('') : '';
-    $('#dock .sizes').innerHTML = (SIZES[this.tool] ?? []).map((s, i) => `<button class="size" data-size="${s}" aria-label="${(this.tool === 'text' ? TEXT_NAMES : SIZE_NAMES)[i]}" aria-pressed="${s === t.size}">${this.tool === 'text' ? `<b style="font-size:${[16, 21, 27][i]}px">A</b>` : `<i style="--s:${[3, 6, 10][i]}px"></i>`}</button>`).join('');
+    $('#dock .sizes').innerHTML = (WIDTHS[this.tool] ?? []).map((s, i) => `<button class="size" data-size="${s}" aria-label="${(this.tool === 'text' ? TEXT_NAMES : SIZE_NAMES)[i]}" aria-pressed="${s === t.size}">${this.tool === 'text' ? `<b style="font-size:${[16, 21, 27][i]}px">A</b>` : `<i style="--s:${[3, 6, 10][i]}px"></i>`}</button>`).join('');
     $('#undo').disabled = !this.history.done.length;
     $('#redo').disabled = !this.history.undone.length;
     this.drawPagesPanel();
@@ -1511,15 +1644,3 @@ export class Editor {
   }
 }
 
-function choice(label, options, value, set) {
-  const box = el('fieldset', 'choice');
-  box.append(el('legend', '', label));
-  for (const [v, text] of options) {
-    const b = el('button', '', text);
-    b.type = 'button'; // some of these sit inside a form
-    b.ariaPressed = v === value;
-    b.onclick = () => { for (const o of box.querySelectorAll('button')) o.ariaPressed = o === b; set(v); };
-    box.append(b);
-  }
-  return box;
-}

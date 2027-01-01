@@ -14,6 +14,8 @@
         sound.js            recording, the player, and which ink the sound has reached
         ruler.js            the ruler on screen, and the edge ink follows
         files.js            the progress dialog, and handing over finished files
+        account.js          signing in, the account page, making share links
+        viewer.js           a notebook someone shared, to look at
         art.js              cover pictures and the pens in the tray, as SVG
         kit.js, icons.js    small shared pieces
         platform.js         the only file that knows where the app runs
@@ -27,6 +29,7 @@
         search.js           gathers every readable word into the search index
         sound.js            recordings in pieces, joined when they end or after a crash
         recognise.js        where a handwriting engine will plug in. None does yet
+        sync.js             sends changes out and takes in those from other devices
         seed.js             sample notebooks drawn as real strokes
       js/core/              imports only core
         ink.js              samples to strokes, strokes to outlines
@@ -35,14 +38,20 @@
         objects.js          text boxes, pictures, shapes, tape and links: making, moving, hit tests
         shapes.js           turns a rough stroke into a clean shape, or declines
         text.js             where lines break
+        sync.js             how devices agree: ops, merging, and what changed on a page
+        check.js            rebuilds everything that comes from outside: backups, and ops from other devices
         sound.js            ties clock time to time in a recording, across pauses
         search.js           loose matching, ranking, and finding the words on a page
         camera.js           page layout, pan, zoom
         model.js            records, undo history, diff
         geometry.js         maths
         pdf-path.js         a stand-in for a 2D context that writes PDF operators
-      vendor/               PDF.js 6.5.438 (legacy build) and pdf-lib 1.17.1, unchanged
+      vendor/               PDF.js 6.5.438 (legacy build) and pdf-lib 1.17.1, and the Kalam font, unchanged
       sw.js                 offline cache
+    server/                 may import app/js/core. Needs npm install, see its README
+      app.js                every route: accounts, sync, files, share links, and the app itself
+      storage.js            signed addresses for a bucket, or a folder while developing
+      main.js, schema.sql   settings and start, and the tables
 
 ## The path of a stroke
 
@@ -52,6 +61,16 @@
 4. Once per frame the editor fills that path, plus a throwaway tip with predicted points, on the **live** canvas.
 5. On lift the builder returns a frozen stroke. The editor appends it to a new `strokes` array, records undo, and paints only that stroke onto the **base** canvas.
 6. 500 ms after the last change the page is written to IndexedDB. Hiding the app writes at once.
+
+## The path of a change to another device
+
+1. `save()` writes the page and lists it as waiting, in one transaction. Nothing else happens while the pen is in use.
+2. About 2.5 seconds later, with the pen up, `settle()` in `data/sync.js` compares the page with its marks. New ink becomes ops with a clock, and they go into the outbox.
+3. The ops go to `POST /api/sync`. The answer holds what other devices did since last time. Files go straight to storage, and only before the first op that needs them.
+4. `settle()` runs again. It stamps anything new here first, merges what came, writes the pages and empties the outbox of what was confirmed.
+5. If the notebook is open, the editor takes the change in when the pen is up. Its own unsaved ink stays.
+
+If anything fails in between, the outbox still has the ops. Sending one twice does nothing.
 
 Two canvases are the key to speed. The base canvas holds everything finished and is rarely redrawn. The live canvas holds only the current gesture.
 
@@ -87,7 +106,7 @@ Add to this list; do not rewrite history.
 
 **D14. Shapes are stored as corners, not a frame.** A line has no useful height, and a turned rectangle is just four points. Moving, scaling and turning a shape is the same sum as for ink.
 
-**D15. Text is Arial or Helvetica, with no font file.** The two have the same widths, and Helvetica is built into every PDF reader. So lines break alike on screen and on paper, text in an exported PDF can be searched, and nothing is added to the app. Letters Helvetica lacks, such as Greek, Chinese or emoji, go into the PDF as a picture of that text box.
+**D15. Text is Arial or Helvetica, with no font file.** (D31 adds more fonts.) The two have the same widths, and Helvetica is built into every PDF reader. So lines break alike on screen and on paper, text in an exported PDF can be searched, and nothing is added to the app. Letters Helvetica lacks, such as Greek, Chinese or emoji, go into the PDF as a picture of that text box.
 
 **D16. Opening tape is an edit.** A peek is saved and can be undone. It costs one undo step, and the tape is as you left it when you come back.
 
@@ -115,6 +134,32 @@ Add to this list; do not rewrite history.
 
 **D28. A stored file is always its own copy.** Found in Phase 5: WebKit on Windows, given a slice of a picked file to store, kept the whole file. A PDF restored from a backup became the entire backup. `fileRecord()` now copies the bytes first. Never store a slice.
 
+**D29. The newest change wins, for ink too.** Each op has a clock one higher than any its device has seen. Undoing a deletion is just a newer op, so ink keeps its id. The plan had undo give ink a new id, which would have broken undo history. An op is known by its device and clock, so it needs no id of its own, and page order is a field like any other.
+
+**D30. Changes are measured against what the window last saw.** Comparing an open page with the stored one would make ink that had just arrived from another device look deleted. See `inkChange()` in `core/sync.js`.
+
+**D31. Four fonts to type in.** Sans, serif and typewriter are families that every system has with the same letter widths (Arial, Times, Courier and their look-alikes). So D15 still holds for them: lines break alike everywhere, and a PDF has real text. Handwritten is Kalam (SIL Open Font License), 45 KB in `vendor/kalam`, Latin letters only. PDF readers do not have it, so it is exported as a picture.
+
+**D32. Pen settings shape the pressure that is stored.** A stroke has no record of how the pen was set. So it draws the same on every device and version, and changing the pen never changes old ink.
+
+**D33. A page's size is its own, and never smaller than what is on it.** So changing it cannot put ink out of sight.
+
+**D34. The server is Node with PostgreSQL, and two packages.** Ops need strict order and transactions, which PostgreSQL gives. `pg` talks to it, and `@simplewebauthn/server` checks passkeys, which nobody should write by hand. Everything else is Node itself. The app still has no dependencies. No host is chosen: any machine with Node, PostgreSQL and a bucket that speaks S3 will do.
+
+**D35. The server serves the app, and the session is a cookie.** With one address, the session can be a cookie that no script can read, and no other site can use. Requests that change something must also come from our own origin. Session, code and share tokens are stored only as hashes.
+
+**D36. A code in the email, beside the link.** On an iPad a link in an email opens Safari, never the Home Screen app, and the two share nothing. So the email has six digits to type in the app. They work once, for 15 minutes, with five tries. A link opened where it was not asked for shows whose account it is before anything is sent, since it might be someone else's.
+
+**D37. Every record has a revision, and an old copy is refused.** Before, the last window to save a page won, and sync would have sent that loss to every device. Now `save()` throws `Stale`, the editor takes in the newer page and repeats its own changes on top. Undo also repeats only its own change, so it never takes back ink from another device. Revisions sit in one record for each notebook, since one for each page made a 60-page import three times slower in WebKit.
+
+**D38. `pageIds` stays.** The roadmap would have replaced it with an `order` on each page. Places do travel as a number for each page, `rank`, but on the device the list is worked out from them. So no old notebook had to be rewritten, and everything that reads `pageIds` still works.
+
+**D39. Writing beats deleting a page.** If a page is deleted on one device while another writes on it, without having seen each other, the page comes back with everything on it. Deleting again is easy. Lost ink is not.
+
+**D40. Files are kept once for each person, never across people.** Sharing one copy between accounts would save space, but it would also tell anyone who asks whether somebody else has a certain file.
+
+**D41. A share shows less than the owner sees.** The server leaves out erased ink, deleted pages, recordings, tags, folder names and everything written from memory. The viewer keeps nothing on the device it runs on. It asks again every 20 seconds, so a link that is turned off goes blank by then.
+
 ## Budgets
 
 | What | Target |
@@ -123,7 +168,7 @@ Add to this list; do not rewrite history.
 | Frame while writing | under 8 ms, whatever is already on the page |
 | Full redraw, 1,500 strokes | under 16 ms on a recent iPad. Above 13 ms, panning switches to page bitmaps |
 | Cold start to first tap | under 1 s from the Home Screen |
-| App size | under 300 KB, not counting `vendor/` |
+| App size | under 300 KB, not counting `vendor/`. **Missed: 421 KB, 133 KB as sent when compressed** |
 | PDF bitmaps | 96 MB in all, 20 MB for one whole page |
 | Picture bitmaps | 64 MB in all |
 | Sound | about 30 to 45 MB an hour |

@@ -2,6 +2,7 @@
 // draws them on screen. PDF pages are copied whole, and typed text is real text too.
 import { PdfPath, alphaName, inkTo, objectTo, pageMatrix, pictureTo, textTo, visibleBox } from '../core/pdf-path.js';
 import { corners } from '../core/objects.js';
+import { fontFor } from '../core/text.js';
 import { drawPaper, eachThing, lineStart, textLines } from '../core/render.js';
 
 const MODE = { notes: 'notes', memory: 'memory', both: 'compare' };
@@ -52,9 +53,10 @@ export async function exportPdf(book, pages, { pass = 'notes', load, getFile, pi
     }
     return images.get(id);
   };
-  const fontOf = (bold) => {
-    if (!fonts.has(bold)) fonts.set(bold, out.embedFont(bold ? 'Helvetica-Bold' : 'Helvetica').then((font) => ({ name: bold ? 'InkTwiceBold' : 'InkTwiceSans', font })));
-    return fonts.get(bold);
+  const fontOf = (style) => {
+    const as = fontFor(style).pdf?.[style.bold ? 1 : 0];
+    if (as && !fonts.has(as)) fonts.set(as, out.embedFont(as).then((font) => ({ name: 'InkTwice' + as.replace('-', ''), font })));
+    return as && fonts.get(as);
   };
   const gone = (pen, o, alpha) => { // a pale box, as on screen
     pen.globalAlpha = alpha * 0.3;
@@ -73,12 +75,12 @@ export async function exportPdf(book, pages, { pass = 'notes', load, getFile, pi
       has.pictures.set(image.name, image.ref);
       return pictureTo(pen, o, image.name, alpha);
     }
-    const { name, font } = await fontOf(o.style.bold);
     try {
+      const { name, font } = await fontOf(o.style);
       const lines = textLines(o).map(({ text }) => ({ hex: font.encodeText(text.replaceAll('\t', ' ')), x: lineStart(o, font.widthOfTextAtSize(text.replaceAll('\t', ' '), o.style.size)) }));
       textTo(pen, o, lines, name, color, alpha);
       has.fonts.set(name, font.ref);
-    } catch { // letters Helvetica does not have
+    } catch { // letters that font does not have, or a font that PDF readers do not have
       const { ref } = await out.embedPng(await drawn(o, color)), as = 'InkTwiceText' + ++texts;
       has.pictures.set(as, ref);
       pictureTo(pen, { frame: o.frame, crop: [0, 0, 1, 1] }, as, alpha);

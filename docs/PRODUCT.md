@@ -20,7 +20,7 @@ A web search on 1 January 2027 showed no handwriting app with this name. That is
 
 | Word | Meaning |
 |---|---|
-| Notebook | A named stack of pages with one page size and a cover: a colour and a picture |
+| Notebook | A named stack of pages with a page size for new pages and a cover: a colour and a picture |
 | Page | One sheet. Has paper (ruled, grid, dots, split, blank) and a tone (white, canary, night) |
 | Notes | The first pass. Stroke layer 0 |
 | From memory | The second pass, written on the pink sheet with the notes hidden. Stroke layer 1 |
@@ -43,6 +43,7 @@ The left column is the public feature list on goodnotes.com plus the basics of t
 |---|---|
 | Handwriting with pens, highlighter, eraser, lasso, undo, zoom | 1, built |
 | Notebooks, pages, paper choices, quick notes, autosave, backup | 1, built |
+| Page sizes of your own, pen settings, fonts for typed text | 1 and 3, added later |
 | Recall: hide, rewrite, compare | 1, built. Ours alone |
 | Import, annotate and export PDFs | 2, built |
 | Text boxes, pictures, shapes, tape | 3, built |
@@ -57,7 +58,7 @@ The left column is the public feature list on goodnotes.com plus the basics of t
 ## Principles
 
 1. **Writing never waits.** If a feature makes the pen feel slower, the feature loses.
-2. **Your ink is yours.** It works with no account and no network, and it exports in an open format.
+2. **Your ink is yours.** It works with no account and no network, and it exports in an open format. Signing in adds to what is on the device and never replaces it. Signing out leaves it there unless you say otherwise.
 3. **You always know which sheet you are on.** White is notes, pink is from memory.
 4. **Recall is honest.** Compare shows what is missing. It never invents a score it cannot justify.
 

@@ -3,7 +3,7 @@
 import { INKS, outline } from './ink.js';
 import { boundsOf, mover, overlaps } from './geometry.js';
 import { corners, drawLink, shapePath, tapePath } from './objects.js';
-import { BASE, LINE, breakLines } from './text.js';
+import { LINE, breakLines, fontFor } from './text.js';
 
 export const TONE = {
   white: { sheet: '#ffffff', line: '#c3cff0', margin: '#f2a0b8' },
@@ -55,10 +55,7 @@ export function eachThing(page, { mode = 'notes', hide = null, view = null, pale
 /** pics(fileId) gives a picture as something a canvas can draw, or null while it is not ready. */
 export const drawInk = (ctx, page, opt = {}) => eachThing(page, opt, (s, color, alpha) => (s.type ? drawObject(ctx, s, color, alpha, opt.pics) : drawStroke(ctx, s, color, alpha)));
 
-// Arial and Helvetica have the same letter widths, and every PDF reader has Helvetica. So
-// typed text needs no font file, and takes the same room on screen and in an export.
-export const FONT = 'Arial, "Liberation Sans", Helvetica, sans-serif';
-const fontOf = ({ size, bold }) => `${bold ? 700 : 400} ${size}px ${FONT}`;
+const fontOf = (style) => `${style.bold ? 700 : 400} ${style.size}px ${fontFor(style).css}`;
 let gauge = null;
 const laid = new WeakMap();
 /** The lines a text box breaks into, and how wide each is. */
@@ -113,7 +110,7 @@ export function drawObject(ctx, o, color = o.color ?? o.style?.color, alpha = 1,
     const { size } = o.style;
     ctx.font = fontOf(o.style);
     if ('textRendering' in ctx) ctx.textRendering = 'geometricPrecision';
-    textLines(o).forEach(({ text, width }, i) => ctx.fillText(text, lineStart(o, width), (i * LINE + BASE) * size));
+    textLines(o).forEach(({ text, width }, i) => ctx.fillText(text, lineStart(o, width), (i * LINE + fontFor(o.style).base) * size));
   } else {
     const pic = pics(o.fileId), [x0, y0, x1, y1] = o.crop;
     if (pic) ctx.drawImage(pic, x0 * pic.width, y0 * pic.height, (x1 - x0) * pic.width, (y1 - y0) * pic.height, 0, 0, w, h);

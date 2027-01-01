@@ -44,6 +44,7 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 - New notebook is the first tile on the shelf, then folders, then notebooks. Backups and the bin are last.
 - Search sits over the shelf and stays there. Under it, one row of chips: Favourites and each tag. Chips add up, and reach into every folder. There is no row until there is a star or a tag.
 - A result shows the place on the page, with the words marked yellow in a rose line. The page opens with the same mark, which goes at the next touch.
+- The pen's menu starts with a line drawn by the real pen, and it changes as you move a slider. Each font button is written in its own font.
 - While recording, a red counter with Pause and Stop takes the microphone's place in the top bar. Paused, it turns dark and says "Paused". On narrow iPads the tabs give up their words to make room. On phones it floats under the tabs.
 - The player floats at the bottom, clear of the tray and the pager. Ink the sound has not reached is pale. It darkens in place, and nothing moves.
 - The panel has two tabs, Pages and Outline. Headings step in by level. The one you are in is tinted.

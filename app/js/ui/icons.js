@@ -24,9 +24,14 @@ const I = {
   mark: 'M7 3.500h10v17l-5-4.500-5 4.500z', // a ribbon
   outline: 'M4 6h16M8 12h12M8 18h12M4 12h.01M4 18h.01', link: 'M10 14l10-10M14 4h6v6M18 14v6H4V6h6', linkto: 'M10 8H7a4 4 0 000 8h3M14 8h3a4 4 0 010 8h-3M8.500 12h7',
   mic: 'M9 6a3 3 0 016 0v5a3 3 0 01-6 0zM5.500 11a6.500 6.500 0 0013 0M12 17.500V21M9 21h6', stop: 'M7 7h10v10H7z', pause: 'M9 6v12M15 6v12', play: 'M8 5.500v13l10.500-6.500z', speed: 'M4.500 17a8.500 8.500 0 1115 0M12 14l4-5',
+  size: 'M8 8h11v12H8zM8 4h11M8 2.500v3M19 2.500v3M4 8v12M2.500 8h3M2.500 20h3',
   again: 'M5 12a7 7 0 107-7H8M10.500 2.500L8 5l2.500 2.500',
   notes: 'M5 3h14v18H5zM8.500 8h7M8.500 12h7M8.500 16h4', memory: 'M5 3h14v18H5zM8 9.500c2.500 2.600 5.500 2.600 8 0M9 11l-1 1.800M12 11.500v2.100M15 11l1 1.800', // a sheet with its eye shut
   compare: 'M4 3h11v14H4zM9 7h11v14H9z',
+  cloud: 'M7 18.500a4 4 0 01-.6-7.950 5.800 5.800 0 0111.200 1A3.600 3.600 0 0117 18.500z', cloudok: 'M7 18.500a4 4 0 01-.6-7.950 5.800 5.800 0 0111.200 1A3.600 3.600 0 0117 18.500zM9.300 14l2 2 3.600-3.800',
+  cloudoff: 'M9.500 6.500a5.800 5.800 0 018.100 5.050A3.600 3.600 0 0119.800 17M16 18.500H7a4 4 0 01-.6-7.950A5.800 5.800 0 017 9M4 4l16 16', alert: 'M12 4l9 15.500H3zM12 10v4.500M12 17h.01',
+  mail: 'M4 6h16v12H4zM4 7l8 6 8-6', key: 'M4.500 15.500a4 4 0 108 0 4 4 0 10-8 0M11.300 12.700L19 5M15.500 8.500l3 3M18 6l2 2', tablet: 'M6 3h12v18H6zM11 18h2', out: 'M13 4H5v16h8M10 12h10M16.500 8.500L20 12l-3.500 3.500',
+  install: 'M12 3v10M8.500 9.500L12 13l3.500-3.500M8 6H5v11h14V6h-3M9 20.500h6', // onto the device
 };
 export const icon = (n, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${n === 'more' ? 3 : 1.7}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 /** An icon beside its words. text must be our own wording: it goes in as HTML. */

@@ -18,6 +18,10 @@ To find something, type in the search field on the shelf. It looks in names, tag
 
 To mark a page, tap the ribbon in the top bar. To link something, pick it up with the lasso and tap Link.
 
+To install it as an app, use Install app on the shelf in Chrome or Edge, or see below for an iPad. It needs https, or localhost.
+
+To have the same notebooks on every device, run the sync server in `server/`, which has its own README. Then tap Sign in to sync on the shelf. Under Your account you can see your devices, turn off share links, export everything or delete the account. To share a notebook, choose Share a link in its More menu.
+
 To record, tap the microphone in the top bar, then Record. Keep the app on the screen. Afterwards, tap the microphone again to play it, and tap your ink to hear what was being said. Recording needs https, or localhost on a computer, so it does not work over the plain Wi-Fi address. Ask people before you record them.
 
 ## Put it on your iPad properly
@@ -34,7 +38,7 @@ If Apple Pencil taps feel dropped, try turning off Scribble in Settings, Apple P
 
 Open this folder in Claude Code and say:
 
-> Read CLAUDE.md, then build Phase 6 from docs/ROADMAP.md. Stop at the end of the phase.
+> Read CLAUDE.md, then build Phase 7 from docs/ROADMAP.md. Stop at the end of the phase.
 
 ## What is where
 
@@ -42,7 +46,8 @@ Open this folder in Claude Code and say:
       js/core/      ink engine, geometry, camera, documents. Pure and tested.
       js/data/      storage, PDFs, pictures and sound in and out, backup files, sample notebooks
       js/ui/        input, editor, library
-      vendor/       PDF.js and pdf-lib, unchanged, with their licences
+      vendor/       PDF.js, pdf-lib and the Kalam font, unchanged, with their licences
     docs/           the spec, written for people and language models
+    server/         the sync server, which is optional
     tests/          npm test
     scripts/        a small local server

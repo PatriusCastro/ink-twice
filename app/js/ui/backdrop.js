@@ -34,7 +34,7 @@ export class Backdrop {
   doc(fileId) {
     if (!this.docs.has(fileId)) {
       this.docs.set(fileId, store.getFile(fileId).then((f) => {
-        if (!f) throw new Error('The PDF behind this page is missing. Your ink is safe.');
+        if (!f) throw new Error(/^f[0-9a-f]{64}$/.test(fileId) ? 'The PDF behind this page is still on its way here.' : 'The PDF behind this page is missing. Your ink is safe.');
         return openPdf(f.bytes);
       }));
     }
@@ -124,6 +124,9 @@ export class Backdrop {
     if (pic) ctx.drawImage(pic, 0, 0, page.w, page.h);
     if (patch) { const [x0, y0, x1, y1] = patch.clip; ctx.drawImage(patch.canvas, x0, y0, x1 - x0, y1 - y0); }
   }
+
+  /** A file that was missing is here now. */
+  arrived(fileId) { this.docs.delete(fileId); for (const key of [...this.broken]) if (key.startsWith(fileId + ':')) this.broken.delete(key); }
 
   get working() { return !!this.now; }
 

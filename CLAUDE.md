@@ -1,6 +1,6 @@
 # Ink Twice: instructions for coding agents
 
-Ink Twice is an original handwriting notebook app for iPad. Phases 1 to 5 are built and working. You are here to build the next phase.
+Ink Twice is an original handwriting notebook app for iPad. Phases 1 to 6 are built and working. You are here to build the next phase.
 
 ## Read in this order
 
@@ -16,8 +16,9 @@ Ink Twice is an original handwriting notebook app for iPad. Phases 1 to 5 are bu
 
 - `npm start` serves `app/` and prints the address to open on an iPad on the same Wi-Fi.
 - `npm test` runs the unit tests in Node. It needs no install.
+- `server/` is the sync server, with its own `package.json`, tests and README.
 
-There is no build step and there are no runtime dependencies. Do not add either without an entry in the decision log in `docs/ARCHITECTURE.md`.
+There is no build step, and the app has no runtime dependencies. The server has two, see D34. Do not add either without an entry in the decision log in `docs/ARCHITECTURE.md`.
 
 ## Rules that are never negotiable
 

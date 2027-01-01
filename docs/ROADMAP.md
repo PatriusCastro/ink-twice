@@ -10,7 +10,7 @@ Nine phases. Each one ends with something usable and can be given to a coding ag
 | 3. Objects | Text, pictures, shapes, tape. **Built** | 1 |
 | 4. Find | Folders, tags, outline, search. **Built**, without handwriting | 2, 3 |
 | 5. Sound | Recording tied to ink. **Built** | 1 |
-| 6. Sync | Accounts, devices, share links | 2, 3, 4 |
+| 6. Sync | Accounts, devices, share links. **Built**, not hosted yet | 2, 3, 4 |
 | 7. Together | Live editing, whiteboards, typed documents | 6 |
 | 8. Study | Review schedule, AI marking, summaries | 4, and 6 for AI |
 | 9. Native | App Store app, full Apple Pencil support | Gate |
@@ -245,7 +245,9 @@ Strokes already carry `t`. `spans` maps clock time to audio time across pauses. 
 
 ---
 
-## Phase 6. Sync
+## Phase 6. Sync (built)
+
+**Known limits.** No host is chosen, so it has only run on one computer. Not tested on a physical iPad, against a real bucket or with a real mail service. Empty folders do not travel. A notebook joined for the first time is held in memory whole, once. Changes show on other devices within 30 seconds, not live. The plan below is as written before building. Where the result differs, see D29, D30 and D34 to D41 in `ARCHITECTURE.md`.
 
 **Goal.** The same notebooks on every device, without ever having to think about conflicts.
 
