@@ -54,6 +54,7 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 - Pens are drawn as pens. The other tools, lasso, text, tape, laser, picture and ruler, are a small grid of icons under them.
 - What is picked up has a dashed rose frame: a corner knob for size, a knob below to turn, and for text a side grip for width. Its menu floats beside it and never covers it.
 - Each new tool explains itself once, in one message, the first time it is chosen.
+- Tap the lasso again to choose what it picks up: any mix of kinds, or Only one. A yellow dot on the lasso says that it leaves something alone. If a loop holds only such things, a message says so and offers to pick them up.
 - Tap a tool to choose it. Tap it again for all its colours and its width.
 - Waiting shows our sign: a line is written, then written again in rose, with words that say what is happening. It covers the screen while the app, a notebook, a backup or a copy opens, and sits small on a page whose PDF is not drawn yet. It comes after a quarter of a second, so quick work never flashes it. Work that can count its steps has the progress bar instead.
 - Every choice of colour is a few ready-made dots, then a wheel behind a button. Touch the wheel for the colour, and slide for its brightness. Covers keep their own set, since their pictures are drawn for it.

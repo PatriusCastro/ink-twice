@@ -5,7 +5,7 @@ import { FEEL, INKS, StrokeBuilder, isInk, makeStroke, newId } from '../core/ink
 import { History, SIZES, contents, listOutline, newPage, sizeOf, webAddress } from '../core/model.js';
 import { LINK_COLOUR, caughtObject, corners, cropTo, hits, lockText, makeObject, shapeInk, sized, tapeFrame, touchesShape, transformThing } from '../core/objects.js';
 import { drawInk, drawPaper, drawStroke, pageToCanvas, showsPdf, textHeight, toneOf } from '../core/render.js';
-import { caught, rubOut, touches } from '../core/select.js';
+import { caught, kindOf, rubOut, touches } from '../core/select.js';
 import { adjust, level, linePoints, recognise, straighten } from '../core/shapes.js';
 import { LINE, fontFor } from '../core/text.js';
 import { catchBook, catchPage, replay } from '../core/sync.js';
@@ -40,11 +40,12 @@ const TIPS = {
   tape: 'Drag to cover something. Tap the tape to peek, and again to cover.',
   laser: 'Point at things. The trail fades and is never saved.',
   ruler: 'Drag it to move, drag an end to turn. Ink beside it runs straight.',
-  lasso: 'Draw around things to pick them up. Tap a picture, a shape or text.',
+  lasso: 'Draw around things to pick them up. Tap the lasso again to choose what it picks up.',
 };
+const KINDS = [['pen', 'fountain', 'Pen writing'], ['marker', 'marker', 'Highlighter'], ['text', 'text', 'Text'], ['shape', 'shape', 'Shapes'], ['image', 'photo', 'Pictures'], ['link', 'link', 'Links'], ['tape', 'tape', 'Tape']]; // for the lasso: kind, icon, name
 const WIDTHS = { fountain: [1.4, 2.1, 3.4], ball: [1.2, 1.8, 2.8], marker: [12, 20, 30], eraser: [5, 10, 22], text: [12, 16, 24], tape: [14, 20, 32] };
 const SIZE_NAMES = ['Thin', 'Medium', 'Thick'], TEXT_NAMES = ['Small', 'Medium', 'Large'];
-const DEFAULTS = { fountain: { color: INK[0], size: 2.1, ...FEEL }, ball: { color: INK[1], size: 1.8 }, marker: { color: GLOW[0], size: 20, auto: false }, eraser: { size: 10, whole: true }, lasso: {}, text: { color: INK[0], size: 16, bold: false, align: 'left', font: 'sans' }, tape: { color: TAPE[0], size: 20 }, laser: {} };
+const DEFAULTS = { fountain: { color: INK[0], size: 2.1, ...FEEL }, ball: { color: INK[1], size: 1.8 }, marker: { color: GLOW[0], size: 20, auto: false }, eraser: { size: 10, whole: true }, lasso: { skip: [] }, text: { color: INK[0], size: 16, bold: false, align: 'left', font: 'sans' }, tape: { color: TAPE[0], size: 20 }, laser: {} };
 const HOLD_MS = 500, HOLD_PX = 8; // resting this long within this distance asks for a clean shape. A hand at rest still drifts a little
 const TAP_PX = 6, TAP_MS = 300;
 const FADE_MS = 900;
@@ -479,7 +480,7 @@ export class Editor {
     if (!page.strokes) return 'progress';
     if (tool === 'eraser') return 'none'; // its ring is the cursor
     const { x, y } = this.local(pt, i), over = (...types) => this.topAt(page, x, y, types);
-    if (tool === 'lasso') return over('link', 'tape', 'text', 'shape', 'image') ? 'pointer' : 'crosshair';
+    if (tool === 'lasso') return over(...this.pickable()) ? 'pointer' : 'crosshair';
     if (over('link')) return 'pointer';
     if (tool === 'tape') return over('tape') ? 'pointer' : 'crosshair';
     if (tool !== 'text') return 'crosshair';
@@ -665,13 +666,19 @@ export class Editor {
       const o = this.topAt(s.page, s.x0, s.y0, ['tape']);
       if (o) this.toggleTape(s.page, o);
     } else if (tap || s.poly.length < 6) {
-      const o = this.topAt(s.page, s.x0, s.y0, ['link', 'tape', 'text', 'shape', 'image']);
+      const o = this.topAt(s.page, s.x0, s.y0, this.pickable());
       if (o?.type === 'tape') this.toggleTape(s.page, o); else if (o) this.select(s.page, [o]);
       this.paintLive();
     } else {
       const mine = (st) => st.layer === this.layer && !st.locked;
-      const found = [...s.page.strokes.filter((st) => mine(st) && caught(st, s.poly)), ...s.page.objects.filter((o) => mine(o) && caughtObject(o, s.poly))];
-      if (found.length) this.select(s.page, found);
+      const inside = [...s.page.strokes.filter((st) => mine(st) && caught(st, s.poly)), ...s.page.objects.filter((o) => mine(o) && caughtObject(o, s.poly))];
+      const { skip } = this.tools.lasso, found = inside.filter((it) => !skip.includes(kindOf(it))), { page } = s;
+      if (found.length) this.select(page, found);
+      else if (inside.length) toast('The lasso is set to leave that alone.', 'Pick it up', () => {
+        this.tools.lasso.skip = skip.filter((k) => !inside.some((it) => kindOf(it) === k));
+        this.saveTools();
+        if (this.tool === 'lasso' && this.pages.includes(page) && inside.every((it) => page.strokes.includes(it) || page.objects.includes(it))) { this.select(page, inside); this.redraw(); }
+      });
       this.paintLive();
     }
   }
@@ -689,6 +696,9 @@ export class Editor {
   }
 
   /** The topmost object of these types under a point, for the view being shown. types run front to back. */
+  /** What a tap with the lasso finds, topmost first. Tape always answers, since a tap only peeks under it. */
+  pickable() { return ['link', 'tape', 'text', 'shape', 'image'].filter((t) => t === 'tape' || !this.tools.lasso.skip.includes(t)); }
+
   topAt(page, x, y, types) {
     for (const type of types) {
       const o = page.objects.findLast((q) => q.type === type && q.layer === this.layer && hits(q, x, y, ({ shape: 10, link: 15 }[type] ?? 4) / this.cam.z));
@@ -1436,7 +1446,7 @@ export class Editor {
       const t = this.tools[this.tool];
       if (b.id === 'addpicture') return $('#picturefile').click();
       if (b.id === 'rulerbtn') return this.toggleRuler();
-      if (b.dataset.tool) { if (b.dataset.tool === this.tool && WIDTHS[this.tool]) this.toolMenu(b); else this.setTool(b.dataset.tool); return; }
+      if (b.dataset.tool) { if (b.dataset.tool === this.tool && this.tool === 'lasso') this.lassoMenu(b); else if (b.dataset.tool === this.tool && WIDTHS[this.tool]) this.toolMenu(b); else this.setTool(b.dataset.tool); return; }
       if (b.dataset.color) t.color = b.dataset.color;
       if (b.dataset.size) t.size = +b.dataset.size;
       if (b.dataset.whole) t.whole = b.dataset.whole === 'yes';
@@ -1542,6 +1552,35 @@ export class Editor {
     if (m === 'compare') this.ruler.toggle(false);
     this.sync();
     this.redraw();
+  }
+
+  /** What the lasso may pick up. At least one kind stays on. */
+  lassoMenu(at) {
+    const t = this.tools.lasso, box = el('div', 'kinds'), all = item('check', 'Pick up everything', () => set([]));
+    const set = (skip) => {
+      t.skip = skip;
+      this.saveTools();
+      draw();
+      menu.fit();
+      const { page, things } = this.sel ?? {}, left = things?.filter((it) => !skip.includes(kindOf(it))); // what is picked up now narrows too
+      if (left?.length && left.length < things.length) { this.select(page, left); this.redraw(); }
+    };
+    const rows = KINDS.map(([kind, sign, name]) => {
+      const row = el('div'), b = el('button', 'item'), only = el('button', 'only', 'Only');
+      b.innerHTML = `${label(sign, name)}${icon('check', 20)}`;
+      b.onclick = () => set(t.skip.includes(kind) ? t.skip.filter((k) => k !== kind) : [...t.skip, kind]);
+      only.ariaLabel = `Only ${name.toLowerCase()}`;
+      only.onclick = () => set(KINDS.map(([k]) => k).filter((k) => k !== kind));
+      row.append(b, only);
+      return [kind, b, row];
+    });
+    const draw = () => {
+      for (const [kind, b] of rows) { b.ariaPressed = !t.skip.includes(kind); b.disabled = b.ariaPressed === 'true' && t.skip.length === KINDS.length - 1; }
+      all.hidden = !t.skip.length;
+    };
+    box.append(el('strong', '', 'The lasso picks up'), ...rows.map(([, , row]) => row), all);
+    draw();
+    menu.open(at, box);
   }
 
   toolMenu(at) {
@@ -1777,6 +1816,7 @@ export class Editor {
     if (document.activeElement !== $('#title')) $('#title').value = this.book.title;
     for (const b of r.querySelectorAll('[data-tool]')) { b.ariaChecked = b.dataset.tool === this.tool; b.style.setProperty('--c', this.tools[b.dataset.tool].color ?? ''); }
     for (const b of r.querySelectorAll('#modes button')) b.ariaPressed = b.dataset.mode === this.mode;
+    $('#dock [data-tool=lasso]').toggleAttribute('data-some', this.tools.lasso.skip.length > 0);
     $('#rulerbtn').ariaPressed = this.ruler.on;
     const list = all.slice(0, 6);
     if (t.color && !list.includes(t.color)) list[list.length - 1] = t.color;

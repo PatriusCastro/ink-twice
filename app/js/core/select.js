@@ -42,6 +42,9 @@ function densify(pts, gap) {
   return out;
 }
 
+/** What someone would call it: pen, marker, or the type of an object. The lasso can leave kinds alone. */
+export const kindOf = (thing) => thing.type ?? (thing.tool === 'marker' ? 'marker' : 'pen');
+
 /** A stroke is caught when at least half its samples fall inside the loop. */
 export function caught(s, poly) {
   let n = 0;

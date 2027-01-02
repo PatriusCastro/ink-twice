@@ -4,7 +4,7 @@ import { Camera, Pace } from '../app/js/core/camera.js';
 import { inPolygon, segmentSegment } from '../app/js/core/geometry.js';
 import { FEEL, Ribbon, StrokeBuilder, makeStroke, outline, transformStroke } from '../app/js/core/ink.js';
 import { History, diff, newNotebook } from '../app/js/core/model.js';
-import { caught, rubOut, touches } from '../app/js/core/select.js';
+import { caught, kindOf, rubOut, touches } from '../app/js/core/select.js';
 import { fromBackup, toBackup } from '../app/js/data/backup.js';
 import { samples } from '../app/js/data/seed.js';
 
@@ -102,6 +102,10 @@ test('undo, redo, and a new edit clears redo', () => {
   h.redo(set); assert.deepEqual(page.strokes, [a, b]);
   h.undo(set); put([]); assert.equal(h.redo(set), null);
   assert.deepEqual(diff({ before: { strokes: [a], objects: [] }, after: { strokes: [b], objects: [] } }), { added: [b], removed: [a.id] });
+});
+
+test('the lasso knows a pen from a highlighter from an object', () => {
+  assert.deepEqual([{ tool: 'ball' }, { tool: 'fountain' }, { tool: 'marker' }, { type: 'text' }, { type: 'image' }].map(kindOf), ['pen', 'pen', 'marker', 'text', 'image']);
 });
 
 test('zoom holds the point under the fingers', () => {
