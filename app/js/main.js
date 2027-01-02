@@ -66,6 +66,7 @@ async function start() {
   const last = (await store.allNotebooks()).find((b) => '#' + b.id === location.hash && !b.deletedAt);
   if (last) await open(last); else await library.show();
   $('#loading').hidden = true;
+  setTimeout(() => $('#loading').classList.remove('start'), 700); // once it has faded
   document.body.dataset.ready = '';
   // Saves, lets the new version take over, and reloads, which returns to the same page.
   const update = async () => {
