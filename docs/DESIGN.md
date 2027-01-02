@@ -51,11 +51,14 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 - While recording, a red counter with Pause and Stop takes the microphone's place in the top bar. Paused, it turns dark and says "Paused". On narrow iPads the tabs give up their words to make room. On phones it floats under the tabs.
 - The player floats at the bottom, clear of the tray and the pager. Ink the sound has not reached is pale. It darkens in place, and nothing moves.
 - The panel has two tabs, Pages and Outline. Headings step in by level. The one you are in is tinted.
-- Pens are drawn as pens. The other tools, lasso, text, tape, laser, picture and ruler, are a small grid of icons under them.
+- Pens are drawn as pens. The other tools, lasso, text, shapes, tape, laser, picture, paste and ruler, are a small grid of icons under them.
 - What is picked up has a dashed rose frame: a corner knob for size, a knob below to turn, and for text a side grip for width. Its menu floats beside it and never covers it.
 - Each new tool explains itself once, in one message, the first time it is chosen.
 - Tap the lasso again to choose what it picks up: any mix of kinds, or Only one. A yellow dot on the lasso says that it leaves something alone. If a loop holds only such things, a message says so and offers to pick them up.
 - Tap a tool to choose it. Tap it again for all its colours and its width.
+- Every slider says its value above its right end: widths in millimetres as they are on paper, type in points, the rest in percent.
+- Shapes are drawn by dragging, from a tool of their own. Holding still at the end of a pen stroke still tidies it into one.
+- Paste is in the tray, in the More menu, and where you tap empty paper with the lasso. It takes a picture copied in any app, or else what was copied here. Nobody should have to save a picture first.
 - Waiting shows our sign: a line is written, then written again in rose, with words that say what is happening. It covers the screen while the app, a notebook, a backup or a copy opens, and sits small on a page whose PDF is not drawn yet. It comes after a quarter of a second, so quick work never flashes it. Work that can count its steps has the progress bar instead.
 - Every choice of colour is a few ready-made dots, then a wheel behind a button. Touch the wheel for the colour, and slide for its brightness. Covers keep their own set, since their pictures are drawn for it.
 - Panels float over the paper and never resize it.
@@ -69,7 +72,7 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 4. A tool's state is never shown by colour alone.
 5. Respect reduced motion, the dark setting and the iPad's safe areas.
 6. Draw your own icons: 24 px grid, 1.7 px line, round ends. They live in `icons.js`.
-7. Every button that does something has an icon. Put its words beside it, except in the top bar, the back button, the tray's icon grid, the narrow tray, the pager and under thumbnails, where space is short. Those need an `aria-label`, which also becomes the tooltip. Choices, such as Left or Right, are words only.
+7. Every button that does something has an icon. Put its words beside it, except in the top bar, the back button, the tray's icon grid, the narrow tray, the pager and under thumbnails, where space is short. Those need an `aria-label`, which also becomes the tooltip. Choices, such as Left or Right, are words only. Shapes and line styles are pictures instead, drawn by the code that draws them on the page, and named for VoiceOver.
 8. One action, one icon, everywhere. Duplicate is never drawn as Copy.
 9. A job that may take over a quarter of a second shows the progress dialog, with Cancel.
 

@@ -3,10 +3,10 @@ import { Camera, GAP, GAPS, MAX_ZOOM, Pace } from '../core/camera.js';
 import { clamp, mover, overlaps, unionBounds } from '../core/geometry.js';
 import { FEEL, INKS, StrokeBuilder, isInk, makeStroke, newId } from '../core/ink.js';
 import { History, SIZES, contents, listOutline, newPage, sizeOf, webAddress } from '../core/model.js';
-import { LINK_COLOUR, caughtObject, corners, cropTo, hits, lockText, makeObject, shapeInk, sized, tapeFrame, touchesShape, transformThing } from '../core/objects.js';
+import { LINK_COLOUR, caughtObject, corners, cropTo, hits, lockText, makeObject, shapeInk, shapePath, sized, tapeFrame, touchesShape, transformThing } from '../core/objects.js';
 import { drawInk, drawPaper, drawStroke, pageToCanvas, showsPdf, textHeight, toneOf } from '../core/render.js';
 import { caught, kindOf, rubOut, touches } from '../core/select.js';
-import { adjust, level, linePoints, recognise, straighten } from '../core/shapes.js';
+import { adjust, between, level, linePoints, recognise, straighten } from '../core/shapes.js';
 import { LINE, fontFor } from '../core/text.js';
 import { catchBook, catchPage, replay } from '../core/sync.js';
 import { exportPdf } from '../data/export.js';
@@ -32,20 +32,28 @@ const TAPE = ['#ffce3a', '#ff8fb2', '#8fc4ff', '#a6e0b4', '#d8c7ff'];
 const TAPE_NAMES = ['Yellow', 'Pink', 'Blue', 'Green', 'Lilac'];
 const COLOURS = { marker: [GLOW, GLOW_NAMES], tape: [TAPE, TAPE_NAMES] };
 const coloursOf = (tool) => COLOURS[tool] ?? [INK, INK_NAMES];
-const TOOLS = [['fountain', 'Fountain pen', 'P'], ['ball', 'Ballpoint', 'B'], ['marker', 'Highlighter', 'H'], ['eraser', 'Eraser', 'E'], ['lasso', 'Lasso', 'L'], ['text', 'Text', 'T'], ['tape', 'Tape', 'A'], ['laser', 'Laser pointer', 'K']];
+const TOOLS = [['fountain', 'Fountain pen', 'P'], ['ball', 'Ballpoint', 'B'], ['marker', 'Highlighter', 'H'], ['eraser', 'Eraser', 'E'], ['lasso', 'Lasso', 'L'], ['text', 'Text', 'T'], ['shape', 'Shapes', 'S'], ['tape', 'Tape', 'A'], ['laser', 'Laser pointer', 'K']];
 const DRAWN = 4; // the first tools are drawn as pens in the tray, the rest are icons
 /** Said once, the first time a tool is picked up. */
 const TIPS = {
   text: 'Tap the page and type. Tap words to change them, or drag them to move them.',
   tape: 'Drag to cover something. Tap the tape to peek, and again to cover.',
+  shape: 'Drag to draw a shape. Tap Shapes again to choose which one.',
   laser: 'Point at things. The trail fades and is never saved.',
   ruler: 'Drag it to move, drag an end to turn. Ink beside it runs straight.',
   lasso: 'Draw around things to pick them up. Tap the lasso again to choose what it picks up.',
 };
 const KINDS = [['pen', 'fountain', 'Pen writing'], ['marker', 'marker', 'Highlighter'], ['text', 'text', 'Text'], ['shape', 'shape', 'Shapes'], ['image', 'photo', 'Pictures'], ['link', 'link', 'Links'], ['tape', 'tape', 'Tape']]; // for the lasso: kind, icon, name
-const WIDTHS = { fountain: [1.4, 2.1, 3.4], ball: [1.2, 1.8, 2.8], marker: [12, 20, 30], eraser: [5, 10, 22], text: [12, 16, 24], tape: [14, 20, 32] };
+const WIDTHS = { fountain: [1.4, 2.1, 3.4], ball: [1.2, 1.8, 2.8], marker: [12, 20, 30], eraser: [5, 10, 22], text: [12, 16, 24], tape: [14, 20, 32], shape: [1.2, 2, 3.4] };
+const SHAPE_NAMES = { line: 'Line', arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Circle or oval', triangle: 'Triangle', diamond: 'Diamond', pentagon: 'Pentagon', hexagon: 'Hexagon', star: 'Star' };
+/** How wide a tool draws on paper, in words. A pen with pressure is measured at a normal press, the eraser across its ring. */
+const measure = (tool, size) => {
+  if (tool === 'text') return `${Math.round(size * 10) / 10} pt`;
+  const mm = ((isInk(tool) ? INKS[tool].radius(size, 0.5) * 2 : tool === 'eraser' ? size * 2 : size) * 25.4) / 72;
+  return `${mm.toFixed(mm < 3 ? 2 : 1)} mm`;
+};
 const SIZE_NAMES = ['Thin', 'Medium', 'Thick'], TEXT_NAMES = ['Small', 'Medium', 'Large'];
-const DEFAULTS = { fountain: { color: INK[0], size: 2.1, ...FEEL }, ball: { color: INK[1], size: 1.8 }, marker: { color: GLOW[0], size: 20, auto: false }, eraser: { size: 10, whole: true }, lasso: { skip: [] }, text: { color: INK[0], size: 16, bold: false, align: 'left', font: 'sans' }, tape: { color: TAPE[0], size: 20 }, laser: {} };
+const DEFAULTS = { fountain: { color: INK[0], size: 2.1, ...FEEL }, ball: { color: INK[1], size: 1.8 }, marker: { color: GLOW[0], size: 20, auto: false }, eraser: { size: 10, whole: true }, lasso: { skip: [] }, text: { color: INK[0], size: 16, bold: false, align: 'left', font: 'sans' }, tape: { color: TAPE[0], size: 20 }, shape: { shape: 'rect', color: INK[0], size: 2 }, laser: {} };
 const HOLD_MS = 500, HOLD_PX = 8; // resting this long within this distance asks for a clean shape. A hand at rest still drifts a little
 const TAP_PX = 6, TAP_MS = 300;
 const FADE_MS = 900;
@@ -496,7 +504,7 @@ export class Editor {
     const w = this.cam.toWorld(pt.x, pt.y), i = this.cam.pageAt(w.x, w.y);
     const tool = forced ?? this.tool;
     if (this.crop && this.grabCrop(pt)) return true;
-    const typed = !!this.typing || (tool === 'text' && !!this.sel);
+    const typed = !!this.typing || (tool === 'text' && !!this.sel), had = !!this.sel;
     if (!this.sel || !['lasso', 'text'].includes(tool) || !this.grab(pt)) this.deselect();
     if (this.sel) return true;
     if (tool === 'laser') {
@@ -510,8 +518,8 @@ export class Editor {
     if (!page.strokes) return false; // still loading, and ink must never land on a page we cannot save
     this.stroke = { i, page, before: contents(page), at: pt, from: pt, x0: x, y0: y };
     if (isInk(tool)) {
-      const path = new Path2D(), { color, size } = this.tools[tool];
-      const builder = new StrokeBuilder({ tool, color, size, layer: this.layer, feel: this.tools.fountain }, type === 'pen', path);
+      const path = new Path2D(), { color, size, dash } = this.tools[tool];
+      const builder = new StrokeBuilder({ tool, color, size, dash, layer: this.layer, feel: this.tools.fountain }, type === 'pen', path);
       const rule = this.ruler.edge(pt, INKS[tool].radius(size, 0.5) * this.cam.z), q = rule ? this.local(rule(pt), i) : { x, y };
       builder.add(q.x, q.y, pt.p, pt.t);
       const s = Object.assign(this.stroke, { kind: 'ink', builder, path, ahead: [], rule, rest: pt, since: performance.now() });
@@ -521,11 +529,13 @@ export class Editor {
       this.erase(x, y);
     } else if (tool === 'tape') {
       this.stroke.kind = 'tape';
+    } else if (tool === 'shape') {
+      this.stroke.kind = 'draw';
     } else if (tool === 'text') {
       const o = this.topAt(page, x, y, ['tape', 'text']);
       Object.assign(this.stroke, { kind: 'text', typed, o: o?.type === 'text' && !o.locked ? o : null });
     } else {
-      Object.assign(this.stroke, { kind: 'lasso', poly: [x, y] });
+      Object.assign(this.stroke, { kind: 'lasso', poly: [x, y], had });
     }
     this.livesoon();
     return true;
@@ -559,6 +569,9 @@ export class Editor {
     } else if (s.kind === 'tape') {
       const q = this.local(last, s.i), { size, color } = this.tools.tape;
       if (s.far) s.shown = makeObject({ type: 'tape', layer: this.layer, color, open: false, frame: tapeFrame(...level([s.x0, s.y0, q.x, q.y]), size) });
+    } else if (s.kind === 'draw') {
+      const q = this.local(last, s.i), { shape, size, color, dash } = this.tools.shape;
+      if (s.far) s.shown = makeObject({ type: 'shape', layer: this.layer, shape, pts: between(shape, s.x0, s.y0, q.x, q.y), color, size, ...(dash && { dash }) });
     } else if (s.kind === 'text') {
       if (!s.far || !s.o) return;
       this.stroke = null; // it is a drag, not a tap: pick the text up
@@ -583,7 +596,7 @@ export class Editor {
   /** The pen may have come to rest. If what it drew is clearly a shape, show that instead. Runs between events, never in one. */
   held(s) {
     if (this.stroke !== s || s.kind !== 'ink') return;
-    const { tool, color, size } = s.builder.style, { pts } = s.builder;
+    const { tool, color, size, dash } = s.builder.style, { pts } = s.builder;
     const left = HOLD_MS - (performance.now() - s.since), ask = left <= 0 && s.tried !== s.since, line = ask && tool === 'marker' && !s.rule && straighten(pts);
     const found = line ? { shape: 'line', pts: [line[0], line[1], line.at(-3), line.at(-2)] } : ask && tool !== 'marker' && recognise(pts);
     if (left <= 0) s.tried = s.since;
@@ -592,7 +605,7 @@ export class Editor {
       Object.assign(s, { kind: 'straight', found, grip: this.local(s.at, s.i), shown: makeStroke(s.builder.style, line) });
       return this.livesoon();
     }
-    Object.assign(s, { kind: 'shape', found, grip: this.local(s.at, s.i), shown: makeObject({ type: 'shape', layer: this.layer, shape: found.shape, pts: found.pts, color, size: INKS[tool].radius(size, 0.5) * 2 }) });
+    Object.assign(s, { kind: 'shape', found, grip: this.local(s.at, s.i), shown: makeObject({ type: 'shape', layer: this.layer, shape: found.shape, pts: found.pts, color, size: INKS[tool].radius(size, 0.5) * 2, ...(dash && { dash }) }) });
     this.livesoon();
   }
 
@@ -662,12 +675,12 @@ export class Editor {
       this.redraw();
     } else if (s.kind === 'text') {
       if (tap) this.tapText(s.page, s.x0, s.y0, s.typed);
-    } else if (s.kind === 'tape') {
+    } else if (s.kind === 'tape' || s.kind === 'draw') {
       const o = this.topAt(s.page, s.x0, s.y0, ['tape']);
-      if (o) this.toggleTape(s.page, o);
+      if (o) this.toggleTape(s.page, o); else if (s.kind === 'draw') toast('Drag to draw the shape.');
     } else if (tap || s.poly.length < 6) {
       const o = this.topAt(s.page, s.x0, s.y0, this.pickable());
-      if (o?.type === 'tape') this.toggleTape(s.page, o); else if (o) this.select(s.page, [o]);
+      if (o?.type === 'tape') this.toggleTape(s.page, o); else if (o) this.select(s.page, [o]); else if (tap && !s.had) this.offerPaste(s.at);
       this.paintLive();
     } else {
       const mine = (st) => st.layer === this.layer && !st.locked;
@@ -695,10 +708,10 @@ export class Editor {
     this.redraw();
   }
 
-  /** The topmost object of these types under a point, for the view being shown. types run front to back. */
   /** What a tap with the lasso finds, topmost first. Tape always answers, since a tap only peeks under it. */
   pickable() { return ['link', 'tape', 'text', 'shape', 'image'].filter((t) => t === 'tape' || !this.tools.lasso.skip.includes(t)); }
 
+  /** The topmost object of these types under a point, for the view being shown. types run front to back. */
   topAt(page, x, y, types) {
     for (const type of types) {
       const o = page.objects.findLast((q) => q.type === type && q.layer === this.layer && hits(q, x, y, ({ shape: 10, link: 15 }[type] ?? 4) / this.cam.z));
@@ -1038,7 +1051,7 @@ export class Editor {
       this.clip = things;
       const words = things.filter((s) => s.type === 'text').map((s) => s.text).join('\n');
       navigator.clipboard?.writeText(words || 'Copied in Ink Twice').catch(() => {}); // so a picture copied earlier elsewhere is not pasted instead
-      toast('Copied. Paste from the More menu, on any page.');
+      toast('Copied. Tap Paste in the tray, on any page.');
     }
     if (what === 'duplicate') this.addThings(page, things.map((s) => transformThing(s, { dx: 16, dy: 16 })));
     if (what === 'color') { this.swap(page, things, things.map((s) => dye(s, arg))); this.redraw(); }
@@ -1056,13 +1069,14 @@ export class Editor {
     }
   }
 
-  paste() {
+  /** Pastes what was copied here, at a screen point or in the middle. */
+  paste(at = null) {
     if (!this.clip || this.mode === 'compare') return;
     this.deselect();
-    const i = this.cam.current(), page = this.pages[i];
+    const spot = at ?? { x: this.cam.vw / 2, y: this.cam.vh / 2 }, w = this.cam.toWorld(spot.x, spot.y), under = at ? this.cam.pageAt(w.x, w.y) : -1, i = under < 0 ? this.cam.current() : under, page = this.pages[i];
     if (!page.strokes) return;
     const box = unionBounds(this.clip.map((s) => s.box));
-    const mid = this.local({ x: this.cam.vw / 2, y: this.cam.vh / 2 }, i);
+    const mid = this.local(spot, i);
     const dx = clamp(mid.x, 40, page.w - 40) - (box[0] + box[2]) / 2, dy = clamp(mid.y, 40, page.h - 40) - (box[1] + box[3]) / 2;
     this.addThings(page, this.clip.map((s) => transformThing({ ...s, layer: this.layer }, { dx, dy })));
   }
@@ -1179,14 +1193,27 @@ export class Editor {
     });
   }
 
-  async pastePicture() {
+  /** The Paste button: a picture copied anywhere, or else what was copied here. iPadOS asks first, so nothing may be awaited before the read. */
+  async pasteAny(at = null) {
+    if (this.mode === 'compare') return;
+    const book = this.book;
+    let file = null, failed = false;
     try {
       for (const it of await navigator.clipboard.read()) {
         const type = it.types.find((t) => t.startsWith('image/'));
-        if (type) return this.addPicture(new File([await it.getType(type)], 'Pasted picture', { type }));
+        if (type && !file) file = new File([await it.getType(type)], 'Pasted picture', { type });
       }
-      toast('There is no picture to paste. Copy one first.');
-    } catch { toast('The picture could not be pasted. Copy it again, then allow pasting.'); }
+    } catch { failed = true; }
+    if (this.book !== book) return;
+    if (file) return this.addPicture(file, at);
+    if (this.clip) return this.paste(at);
+    toast(failed ? 'Nothing was pasted. Copy a picture, tap Paste again, and allow it if you are asked.' : 'There is no picture to paste. Copy one in Photos or on a web page first.');
+  }
+
+  /** A tap on empty paper with the lasso. at is a screen point on the stage. */
+  offerPaste(at) {
+    const r = this.input.rect, x = r.left + at.x, y = r.top + at.y;
+    menu.open({ getBoundingClientRect: () => new DOMRect(x + 50, y, 0, 0), closest: () => null, contains: () => false }, item('paste', 'Paste here', () => this.pasteAny(at)));
   }
 
   /** Stores a picture, then puts it on the page at a screen point, or in the middle. */
@@ -1438,13 +1465,14 @@ export class Editor {
   buildChrome() {
     const dock = $('#dock');
     const say = (name, k) => `aria-label="${name}" title="${name} (${k})"`, pick = ([id, name, k], inside) => `<button data-tool="${id}" role="radio" ${say(name, k)}>${inside}</button>`;
-    dock.innerHTML = `<div class="tools" role="radiogroup" aria-label="Tools">${TOOLS.slice(0, DRAWN).map((t) => pick(t, `${pen(t[0])}<span>${t[0] === 'fountain' ? 'Pen' : t[1]}</span>`)).join('')}<div class="kit">${TOOLS.slice(DRAWN).map((t) => pick(t, icon(t[0]))).join('')}<button id="addpicture" aria-label="Add a picture" title="Add a picture">${icon('photo')}</button><button id="rulerbtn" ${say('Ruler', 'R')}>${icon('ruler')}</button></div></div><div class="inks"></div><div class="sizes"></div>`;
+    dock.innerHTML = `<div class="tools" role="radiogroup" aria-label="Tools">${TOOLS.slice(0, DRAWN).map((t) => pick(t, `${pen(t[0])}<span>${t[0] === 'fountain' ? 'Pen' : t[1]}</span>`)).join('')}<div class="kit">${TOOLS.slice(DRAWN).map((t) => pick(t, icon(t[0]))).join('')}<button id="addpicture" aria-label="Add a picture" title="Add a picture">${icon('photo')}</button><button id="pastebtn" aria-label="Paste" title="Paste">${icon('paste')}</button><button id="rulerbtn" ${say('Ruler', 'R')}>${icon('ruler')}</button></div></div><div class="inks"></div><div class="sizes"></div>`;
     dock.addEventListener('mousedown', (e) => this.typing && e.preventDefault()); // keeps the keyboard up while the look of the text changes
     dock.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
       const t = this.tools[this.tool];
       if (b.id === 'addpicture') return $('#picturefile').click();
+      if (b.id === 'pastebtn') return this.pasteAny();
       if (b.id === 'rulerbtn') return this.toggleRuler();
       if (b.dataset.tool) { if (b.dataset.tool === this.tool && this.tool === 'lasso') this.lassoMenu(b); else if (b.dataset.tool === this.tool && WIDTHS[this.tool]) this.toolMenu(b); else this.setTool(b.dataset.tool); return; }
       if (b.dataset.color) t.color = b.dataset.color;
@@ -1594,14 +1622,19 @@ export class Editor {
       p.show(t.color);
       box.append(p.dots, p.mix);
     }
+    if (this.tool === 'shape') box.prepend(this.pictured('Shape', Object.entries(SHAPE_NAMES).map(([id, name]) => [id, name, { shape: id, pts: between(id, 5, 5, 23, 23) }]), t.shape, (v) => { t.shape = v; this.saveTools(); }));
     const s = WIDTHS[this.tool], slider = (name, key, min, max, step) => {
-      const slide = el('label', 'slide', name), range = el('input');
+      const slide = el('label', 'slide', name), range = el('input'), value = el('output'), show = () => { value.textContent = range.ariaValueText = key === 'size' ? measure(this.tool, t.size) : `${Math.round(t[key] * 100)}%`; };
       Object.assign(range, { type: 'range', id: key === 'size' ? 'width' : key, min, max, step, value: t[key] });
-      range.oninput = () => { t[key] = +range.value; this.saveTools(); this.tryPen(box); };
-      slide.append(range);
+      range.oninput = () => { t[key] = +range.value; show(); this.saveTools(); this.tryPen(box); };
+      show();
+      slide.append(value, range);
       return slide;
     };
     box.append(slider(this.tool === 'text' ? 'Size' : 'Width', 'size', s[0] * 0.5, s[2] * 2, 0.1));
+    if (isInk(this.tool) || this.tool === 'shape') {
+      box.append(this.pictured('Line', [['', 'Solid'], ['dash', 'Dashed'], ['dot', 'Dotted']].map(([id, name]) => [id, name, { shape: 'line', pts: [3, 14, 53, 14], dash: id }]), t.dash ?? '', (v) => { t.dash = v; this.saveTools(); this.tryPen(box); }, 56));
+    }
     if (this.tool === 'fountain') {
       const view = el('canvas', 'trial');
       view.ariaHidden = true;
@@ -1624,11 +1657,25 @@ export class Editor {
     menu.open(at, box);
   }
 
+  /** A choice made from pictures, drawn by the code that draws shapes on the page. options are [value, name, shape]. */
+  pictured(legend, options, value, set, w = 28) {
+    const box = choice(legend, options.map(([id]) => [id, '']), value, set);
+    box.classList.add('drawn');
+    [...box.querySelectorAll('button')].forEach((b, i) => {
+      const [, name, o] = options[i], to = (k) => (...v) => { d += k + v.map((n) => n.toFixed(2)).join(' '); };
+      let d = '';
+      shapePath({ ...o, size: 2 }, { moveTo: to('M'), lineTo: to('L'), bezierCurveTo: to('C'), closePath: to('Z') });
+      b.ariaLabel = b.title = name;
+      b.innerHTML = `<svg viewBox="0 0 ${w} 28" width="${w}" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+    });
+    return box;
+  }
+
   /** Shows at the top of the pen's menu how it writes now: the real engine, on a wave drawn light, firm and light again. */
   tryPen(box) {
     const c = box.querySelector('.trial');
     if (!c) return;
-    const k = this.dpr, w = 200, h = 56, { color, size, ...feel } = this.tools.fountain, pen = new StrokeBuilder({ tool: 'fountain', color, size, feel }, true), ctx = c.getContext('2d');
+    const k = this.dpr, w = 200, h = 56, { color, size, dash, ...feel } = this.tools.fountain, pen = new StrokeBuilder({ tool: 'fountain', color, size, dash, feel }, true), ctx = c.getContext('2d');
     c.width = w * k; c.height = h * k;
     ctx.scale(k, k);
     for (let i = 0; i <= 90; i++) pen.add(14 + i * 1.91, h / 2 + Math.sin(i / 7.2) * 15 + (i % 3 - 1) * 0.5, 0.15 + 0.8 * Math.sin((i / 90) * Math.PI) ** 2, i * 8);
@@ -1642,8 +1689,7 @@ export class Editor {
     const list = el('div', 'items');
     if (plain) list.append(item('size', 'Page size', () => this.askSize(page)));
     list.append(item('palette', 'Screen colour', () => screenMenu(at)));
-    if (this.clip) list.append(item('paste', 'Paste', () => this.paste()));
-    if (navigator.clipboard?.read && this.mode !== 'compare') list.append(item('paste', 'Paste a picture', () => this.pastePicture()));
+    if (this.mode !== 'compare') list.append(item('paste', 'Paste', () => this.pasteAny()));
     list.append(
       item('mark', this.bookmark(page) ? 'Edit this bookmark' : 'Bookmark this page', () => this.markPage(at)),
       item('mic', 'Recordings', () => this.sound.menu(at)),
@@ -1821,7 +1867,7 @@ export class Editor {
     const list = all.slice(0, 6);
     if (t.color && !list.includes(t.color)) list[list.length - 1] = t.color;
     $('#dock .inks').innerHTML = t.color ? list.map((c) => { return `<button class="ink" data-color="${c}" style="--c:${c}" aria-label="${names[all.indexOf(c)] ?? 'Mixed colour'}" aria-pressed="${c === t.color}"></button>`; }).join('') : '';
-    $('#dock .sizes').innerHTML = (WIDTHS[this.tool] ?? []).map((s, i) => `<button class="size" data-size="${s}" aria-label="${(this.tool === 'text' ? TEXT_NAMES : SIZE_NAMES)[i]}" aria-pressed="${s === t.size}">${this.tool === 'text' ? `<b style="font-size:${[16, 21, 27][i]}px">A</b>` : `<i style="--s:${[3, 6, 10][i]}px"></i>`}</button>`).join('');
+    $('#dock .sizes').innerHTML = (WIDTHS[this.tool] ?? []).map((s, i) => `<button class="size" data-size="${s}" aria-label="${(this.tool === 'text' ? TEXT_NAMES : SIZE_NAMES)[i]}, ${measure(this.tool, s)}" title="${measure(this.tool, s)}" aria-pressed="${s === t.size}">${this.tool === 'text' ? `<b style="font-size:${[16, 21, 27][i]}px">A</b>` : `<i style="--s:${[3, 6, 10][i]}px"></i>`}</button>`).join('');
     $('#undo').disabled = !this.history.done.length;
     $('#redo').disabled = !this.history.undone.length;
     this.drawPagesPanel();

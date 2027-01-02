@@ -153,10 +153,34 @@ test('a backup carries pictures and every object, under new ids', async () => {
   assert.deepEqual([gone.lost, gone.sets[0].pages[0].objects.map((o) => o.type)], [1, ['text', 'tape', 'shape']]);
 });
 
+test('a dashed shape closes without a seam, keeps its corners and a solid arrow head, and is the same size as a solid one', () => {
+  const pieces = (o) => { const out = []; shapePath(o, { moveTo: (x, y) => out.push([[x, y]]), lineTo: (x, y) => out.at(-1).push([x, y]), bezierCurveTo() {}, closePath() {} }); return out; };
+  const starts = pieces(shape('rect', [0, 0, 100, 0, 100, 60, 0, 60], { dash: 'dot' })).map(([p]) => p), gaps = starts.map((p, i) => { const q = starts[(i + 1) % starts.length]; return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]); });
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) < 0.05, 'the last dot is as far from the first as from the one before');
+  const line = pieces(shape('line', [0, 0, 97, 0], { dash: 'dash' }));
+  assert.ok(line.length > 5 && Math.abs(line.at(-1).at(-1)[0] - 97) < 0.01, 'a line ends on a dash');
+  assert.equal(pieces(shape('arrow', [0, 0, 97, 0], { dash: 'dash' })).at(-1).length, 3, 'the head is one piece');
+  assert.equal(pieces(shape('line', [0, 0, 0, 0], { dash: 'dash' })).flat(2).some(Number.isNaN), false);
+  const d = shape('star', Array.from({ length: 20 }, (_, i) => (i * 37) % 50), { dash: 'dash' });
+  assert.deepEqual(d.box, shape('star', d.pts).box);
+  assert.equal(transformObject(d, { k: 2 }).dash, 'dash');
+  assert.deepEqual(shapeInk(shape('arrow', [0, 0, 97, 0], { dash: 'dot' })).map((s) => s.dash), ['dot', undefined]);
+});
+
+test('broken lines and new shapes survive a backup, unknown ones are made solid, and older ink stays as it was', () => {
+  const { book, pages: [p] } = newNotebook(), line = (dash) => makeStroke({ tool: 'ball', color: '#111111', size: 2, layer: 0, dash }, [0, 0, 0.5, 90, 0, 0.5]);
+  const send = (strokes, objects, schema = SCHEMA) => fromBackup(JSON.stringify({ format: 'inktwice', schema, notebooks: [{ book, pages: [{ ...p, strokes, objects }] }] }))[0].pages[0];
+  const back = send([line('dash'), { ...line(), dash: '<b>' }, line()], [shape('diamond', [5, 0, 9, 5, 5, 9, 0, 5], { dash: 'dot' }), shape('line', [0, 0, 9, 9], { dash: 7 })]);
+  assert.deepEqual(back.strokes.map((s) => s.dash), ['dash', undefined, undefined]);
+  assert.deepEqual(back.objects.map((o) => [o.shape, o.dash]), [['diamond', 'dot'], ['line', undefined]]);
+  const { id, ...old } = line(), { id: _, ...kept } = send([line()], [], 8).strokes[0];
+  assert.deepEqual({ ...kept, t: 0 }, { ...old, t: 0 });
+});
+
 test('an old backup gains an empty list, and hostile objects are dropped or cleaned', () => {
   const { book, pages: [p] } = newNotebook(), give = (objects) => fromBackup(toBackup([{ book, pages: [{ ...p, objects }] }]), (id) => id)[0].pages[0].objects;
   assert.deepEqual(fromBackup(JSON.stringify({ format: 'inktwice', schema: 2, notebooks: [{ book, pages: [OLD] }] }))[0].pages[0].objects, []);
-  assert.equal(SCHEMA, 8);
+  assert.equal(SCHEMA, 9);
   assert.deepEqual(give([null, 7, {}, { type: 'script' }, { type: 'shape', shape: 'constructor', pts: [] }, { type: 'shape', shape: 'line', pts: [0, 0, null, 1] }, { ...text(), text: { a: 1 } }, { ...text(), frame: frame(0, 0, -5, 5) }, { ...image(), crop: [0, 0, 3, 1] }, { ...tape(), frame: null }]), []);
   const [t] = give([{ ...text(), layer: 'x', style: { size: 1e9, color: 'url(x)', bold: 'yes', align: '<b>' }, extra: '<img>' }]);
   assert.deepEqual([t.layer, t.style, 'extra' in t], [1, { size: 1000, color: '#1d2b6b', bold: false, align: 'left' }, false]);

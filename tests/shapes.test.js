@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { adjust, recognise, straighten } from '../app/js/core/shapes.js';
+import { SHAPES } from '../app/js/core/objects.js';
+import { adjust, between, recognise, straighten } from '../app/js/core/shapes.js';
 
 const real = JSON.parse(readFileSync(new URL('strokes.json', import.meta.url), 'utf8'));
 const pts = (xy, k = 1) => { const out = []; for (let i = 0; i < xy.length; i += 2) out.push(xy[i] * k, xy[i + 1] * k, 0.5); return out; };
@@ -44,6 +45,18 @@ test('a real hand: slow, shaking, bowed or hooked, and resting at the end, it st
     assert.equal(recognise(p)?.shape, 'line', `pen: ${said}`);
   }
   for (const how of [{ arc: 0.2 }, { arc: 0.3 }, { wave: 8 }]) { assert.equal(straighten(hand({ len: 150, ...how })), null); assert.notEqual(recognise(hand({ len: 150, ...how }))?.shape, 'line'); }
+});
+
+test('a shape dragged any way fills the same box, upright, and nearly square becomes square', () => {
+  for (const [kind, n] of Object.entries(SHAPES)) {
+    const pts = between(kind, 10, 20, 110, 80);
+    assert.equal(pts.length, n * 2, kind);
+    assert.ok(pts.every((v, i) => (i % 2 ? v >= 20 && v <= 80 : v >= 10 && v <= 110)), kind);
+    if (n > 2) for (const way of [[110, 80, 10, 20], [110, 20, 10, 80], [10, 80, 110, 20]]) assert.deepEqual(between(kind, ...way), pts, kind);
+  }
+  assert.deepEqual(between('rect', 0, 0, 100, 96), [0, 0, 100, 0, 100, 100, 0, 100]);
+  assert.deepEqual(between('rect', 100, 100, 0, 4), [0, 0, 100, 0, 100, 100, 0, 100]);
+  assert.deepEqual(between('arrow', 0, 0, 100, 3), [0, 0, 100, 0]);
 });
 
 test('clean shapes: nearly level is level, and the pen can still stretch them', () => {

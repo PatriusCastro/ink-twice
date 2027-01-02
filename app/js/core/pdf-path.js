@@ -64,7 +64,7 @@ export class PdfPath {
  * Writes a stroke as round-ended lines through the same discs its outline is made of.
  * That fills the same shape in about a tenth of the bytes. A line has one width, so a
  * pressure pen becomes a run of lines. Those overlap, which would show through if the
- * ink is see-through, so then it is written as one filled outline after all.
+ * ink is see-through, so then it is written as one filled outline after all. So is a broken line.
  */
 export function inkTo(pen, stroke, color, alpha) {
   const dots = [], skip = () => {};
@@ -73,7 +73,7 @@ export function inkTo(pen, stroke, color, alpha) {
   pen.globalAlpha = alpha;
   pen.fillStyle = pen.strokeStyle = color;
   pen.beginPath();
-  if (!even && alpha < 1) { outline(stroke, pen); return pen.fill(); }
+  if (stroke.dash || (!even && alpha < 1)) { outline(stroke, pen); return pen.fill(); }
   const width = (i) => (even ? dots[0][2] * 2 : Math.round((dots[i - 1][2] + dots[i][2]) * 20) / 20); // steps too fine to see at 800%
   if (dots.length === 1) dots.push(dots[0]); // a dot is a line that goes nowhere, with round ends
   pen.moveTo(dots[0][0], dots[0][1]);

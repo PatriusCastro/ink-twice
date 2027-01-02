@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Camera, Pace } from '../app/js/core/camera.js';
 import { inPolygon, segmentSegment } from '../app/js/core/geometry.js';
-import { FEEL, Ribbon, StrokeBuilder, makeStroke, outline, transformStroke } from '../app/js/core/ink.js';
+import { FEEL, Ribbon, StrokeBuilder, dashOf, makeStroke, outline, transformStroke } from '../app/js/core/ink.js';
 import { History, diff, newNotebook } from '../app/js/core/model.js';
 import { caught, kindOf, rubOut, touches } from '../app/js/core/select.js';
 import { fromBackup, toBackup } from '../app/js/data/backup.js';
@@ -44,6 +44,34 @@ test('a stroke ends where the nib lifted, despite smoothing', () => {
 test('without pressure, faster is thinner', () => {
   const run = (dt) => { const b = new StrokeBuilder({ ...pen, tool: 'fountain' }, false); for (let i = 0; i < 30; i++) b.add(i * 6, 0, 0.5, i * dt); return b.finish().pts.at(-1); };
   assert.ok(run(4) < run(30));
+});
+
+test('dashes and dots fall evenly, however the samples were spaced, and a solid stroke has no dash field', () => {
+  const discs = (s) => { const out = []; outline(s, { moveTo() {}, lineTo() {}, arc: (x) => out.push(x) }); return out; };
+  const line = (step, dash) => { const pts = []; for (let x = 0; x <= 200; x += step) pts.push(x, 50, 0.5); return makeStroke({ ...pen, size: 4, dash }, pts); };
+  const { period } = dashOf('dot', 4 * 0.84), dots = Math.floor(200 / period) + 1;
+  for (const step of [1, 8, 50]) {
+    const at = [...new Set(discs(line(step, 'dot')).map((x) => x.toFixed(2)))].map(Number);
+    assert.equal(at.length, dots, `samples ${step} apart`);
+    assert.ok(at.every((x, i) => Math.abs(x - i * period) < 0.02));
+  }
+  const dash = dashOf('dash', 4 * 0.84), xs = discs(line(3, 'dash'));
+  assert.ok(xs.every((x) => (x + 1e-6) % dash.period <= dash.on + 0.02), 'nothing in the gaps');
+  assert.ok(!('dash' in line(3)) && line(3, 'dot').dash === 'dot');
+  assert.equal(transformStroke(line(3, 'dash'), { dx: 5 }).dash, 'dash');
+  assert.ok(rubOut(line(3, 'dot'), 100, 0, 100, 99, 5).every((s) => s.dash === 'dot'), 'what the eraser leaves is still dotted');
+  const t = Date.now();
+  discs(makeStroke({ ...pen, size: -9, dash: 'dash' }, [0, 0, 0.5, 1e300, 0, 0.5]));
+  assert.ok(Date.now() - t < 500, 'a broken file cannot ask for endless dashes');
+});
+
+test('the live end of a dashed line goes on where the settled part stopped', () => {
+  const b = new StrokeBuilder({ ...pen, size: 4, dash: 'dot' }, true, { moveTo() {}, lineTo() {}, arc() {} }), { period } = dashOf('dot', 4 * 0.84), seen = [];
+  for (let i = 0; i < 30; i++) b.add(i * 3, 0, 0.5, i * 8);
+  const way = b.ribbon.way;
+  b.tip({ moveTo() {}, lineTo() {}, arc: (x) => seen.push(x) }, [{ x: 130, y: 0 }]);
+  assert.equal(b.ribbon.way, way);
+  assert.ok(seen.length > 3 && seen.every((x) => Math.abs(x / period - Math.round(x / period)) < 0.02));
 });
 
 test('tip does not disturb the settled ribbon', () => {

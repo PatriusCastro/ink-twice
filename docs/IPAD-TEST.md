@@ -89,16 +89,20 @@ Open the app from the Home Screen for these. Safari behaves differently.
 56. Fill a page with writing, then drag and pinch it for a while. It may be soft while it moves, but it must keep up with your fingers. Then open More and try each template, and columns on each plain paper. Drag the line width and mix a colour. Do the same for the page colour. Are its lines easy to see, and easy to write over?
 57. Change the screen colour from the shelf, to a dark one and a light one. Does the bar at the top of the iPad follow, and can you read everything? Drag Space between pages in the More menu, then tap Add page under a page. Write at the very bottom of a page with your hand on the button: no page may appear. Import a long PDF and jump to a far page: a loading sign may show, and you can write under it at once. Tap a pen twice, open the colour wheel, and drag round it with a finger and with the Pencil. Neither may scroll the menu. Open three notebooks and go between their tabs, writing a word in each straight away. Every word must be there, and nothing may flash. Then highlight a few lines of a PDF and hold still at the end of each. Do they turn straight, and lie on the words? Do the same with a pen, slowly. Set the lasso to Only highlighter, and circle highlighted writing: only the highlight comes along. Then circle a word with the highlighter. It must stay a circle.
 
+58. Set the pen to dashes, then dots, and write fast and slowly. Are they even, and does nothing jump when you lift? Erase through the middle of one.
+59. Tap Shapes twice, pick a star and drag it out with the Pencil. Try the others, dashed and dotted.
+60. Copy a picture in Photos, and one on a web page in Safari. Tap Paste in the tray each time, and allow it if iPadOS asks. Then tap empty paper with the lasso and choose Paste here. Nothing should need saving first.
+
 ## Sync
 
 These need the sync server on an https address, and two devices. Open the app from the Home Screen.
 
-58. Sign in on the iPad with the code from the email. iPadOS may offer it above the keyboard.
-59. Add a passkey, sign out, and sign in with it.
-60. Open one page on both devices. Write on one, and count the seconds until the ink is on the other. It should be under half a minute, and the pen must not stutter when ink arrives.
-61. Turn on Airplane Mode on both. Write on the same page for a while, then turn it off. Both pages become the same, and nothing is missing.
-62. Write a page, and put the iPad to sleep at once. Wake it an hour later. The page is there, and it reaches the other device.
-63. Share a notebook with a PDF, and open the link on a phone. Turn sharing off. Within half a minute the phone shows that the link is over.
+61. Sign in on the iPad with the code from the email. iPadOS may offer it above the keyboard.
+62. Add a passkey, sign out, and sign in with it.
+63. Open one page on both devices. Write on one, and count the seconds until the ink is on the other. It should be under half a minute, and the pen must not stutter when ink arrives.
+64. Turn on Airplane Mode on both. Write on the same page for a while, then turn it off. Both pages become the same, and nothing is missing.
+65. Write a page, and put the iPad to sleep at once. Wake it an hour later. The page is there, and it reaches the other device.
+66. Share a notebook with a PDF, and open the link on a phone. Turn sharing off. Within half a minute the phone shows that the link is over.
 
 ## The gate after Phase 1: stay on the web or go native?
 

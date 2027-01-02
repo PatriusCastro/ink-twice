@@ -13,6 +13,11 @@ export const INKS = {
 
 export const isInk = (tool) => tool in INKS;
 
+export const DASHES = ['dash', 'dot']; // a line with neither is solid
+/** How a broken line of width w repeats, in points: on is inked out of every period. Round ends add w to each dash, so a dot is a dash of no length. */
+export const dashOf = (dash, w) => (dash === 'dot' ? { on: 0, period: w * 1.9 + 1 } : { on: w * 2.2 + 1.5, period: w * 4.6 + 3 });
+const ribbonFor = ({ tool, size, dash }, path) => new Ribbon(path, dash && dashOf(dash, INKS[tool].radius(size, 0.5) * 2));
+
 /** How a fountain pen behaves, each from 0 to 1. It shapes the pressure that is stored, so a stroke draws the same whatever the pen is set to later. */
 export const FEEL = {
   press: 0.5, // how much pressing changes the line. 0 is an even line
@@ -32,8 +37,10 @@ export function newId(prefix = 's') {
  * never leave holes, however tightly the line turns.
  */
 export class Ribbon {
-  constructor(path) {
+  constructor(path, dash = null) {
     this.path = path;
+    this.dash = dash; // see dashOf
+    this.way = 0; // how far along the line it is, which decides where the dashes fall
     this.last = null; // last control point {x,y,r}
     this.mid = null; // where the curve has been drawn up to
   }
@@ -73,6 +80,19 @@ export class Ribbon {
   }
 
   link(a, b, path = this.path) {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!this.dash || !(len < this.dash.period * 1000)) return this.piece(a, b, path); // the limit is for broken files, which could ask for endless dashes
+    const { on, period } = this.dash, from = this.way, to = (this.way += len);
+    const at = (s) => { const t = len ? (s - from) / len : 0; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, r: a.r + (b.r - a.r) * t }; };
+    for (let k = Math.floor(from / period); k * period <= to; k++) {
+      const s = Math.max(from, k * period), e = Math.min(to, k * period + on);
+      if (s > e) continue;
+      if (s === k * period) this.disc(at(s), path);
+      if (e > s) this.piece(at(s), at(e), path);
+    }
+  }
+
+  piece(a, b, path) {
     const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
     if (len > 1e-6) {
       const nx = -dy / len, ny = dx / len;
@@ -92,7 +112,7 @@ export class Ribbon {
 
 /** Writes a finished stroke's outline to path and returns it. */
 export function outline(stroke, path) {
-  const ink = INKS[stroke.tool], ribbon = new Ribbon(path), { pts, size } = stroke;
+  const ink = INKS[stroke.tool], ribbon = ribbonFor(stroke, path), { pts, size } = stroke;
   for (let i = 0; i < pts.length; i += 3) ribbon.add(pts[i], pts[i + 1], ink.radius(size, pts[i + 2]));
   ribbon.end();
   return path;
@@ -102,11 +122,11 @@ const round = (v) => Math.round(v * 100) / 100;
 
 /** Turns live pointer samples into a stroke: smooths position, filters or simulates pressure. */
 export class StrokeBuilder {
-  /** @param {{tool:string,color:string,size:number,layer:number}} style */
+  /** @param {{tool:string,color:string,size:number,layer:number,dash?:string}} style */
   constructor(style, hasPressure, path = null) {
     this.style = style;
     this.hasPressure = hasPressure;
-    this.ribbon = path ? new Ribbon(path) : null;
+    this.ribbon = path ? ribbonFor(style, path) : null;
     const { press, point, steady } = style.tool === 'fountain' ? { ...FEEL, ...style.feel } : FEEL;
     this.press = press * 2;
     this.taper = style.size * 8 * point; // in points, at each end
@@ -155,9 +175,10 @@ export class StrokeBuilder {
 
   /** Writes the not-yet-settled tip, plus any predicted points, to a throwaway path. */
   tip(path, predicted = []) {
-    const live = this.ribbon, tail = new Ribbon(path);
+    const live = this.ribbon, tail = new Ribbon(path, live.dash);
     tail.last = live.last;
     tail.mid = live.mid;
+    tail.way = live.way;
     const r = INKS[this.style.tool].radius(this.style.size, this.weight() * this.start());
     if (this.raw) tail.add(this.raw.x, this.raw.y, r);
     for (const q of predicted) tail.add(q.x, q.y, r);
@@ -187,8 +208,8 @@ export class StrokeBuilder {
 
 /** Strokes are immutable. To change one, make a new one with a new id. */
 export function makeStroke(style, pts, t = Date.now(), d = 0) {
-  const { tool, color, size, layer = 0 } = style;
-  return Object.freeze({ id: newId(), tool, color, size, layer, t, d, pts, box: boundsOf(pts, INKS[tool].radius(size, 1)) });
+  const { tool, color, size, layer = 0, dash } = style;
+  return Object.freeze({ id: newId(), tool, color, size, layer, ...(dash && { dash }), t, d, pts, box: boundsOf(pts, INKS[tool].radius(size, 1)) });
 }
 
 /** Scales and turns about (ox,oy), then shifts. Width scales too. See mover in geometry.js. */

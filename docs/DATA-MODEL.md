@@ -10,14 +10,14 @@ Version 5 only adds the two stores for sound.
 
 Version 6 only adds the four stores for sync. Notebooks and pages gain a `rev` at their next save. One without it is fine.
 
-Schema 6 changes no store. It lets a notebook have a size of its own and text a font, so an older app refuses such a backup instead of misreading it. Schema 7 adds templates and schema 8 adds columns on any plain paper, page colours of your own and locked text, for the same reason.
+Schema 6 changes no store. It lets a notebook have a size of its own and text a font, so an older app refuses such a backup instead of misreading it. Schema 7 adds templates and schema 8 adds columns on any plain paper, page colours of your own and locked text, for the same reason. Schema 9 adds `dash` on strokes and shapes, and four shapes. Without `dash` a line is solid, so older ink looks as it did.
 
 ## Records
 
 ```ts
 type Notebook = {
   id: string;            // "n..."
-  schema: number;        // 1 to 8, the version that made it
+  schema: number;        // 1 to 9, the version that made it
   title: string;         // never empty; "Untitled" by default
   binding: 'carbon' | 'mint' | 'tomato' | 'sun' | 'rose' | 'graphite' | 'paper';   // cover colour
   picture?: 'page' | 'squiggle' | 'drop' | ...;   // cover picture, listed in core/model.js. Missing means 'page', the notebook's own first page
@@ -63,8 +63,8 @@ type PageObject = {      // frozen, made only by makeObject() in core/objects.js
   | { type: 'image'; frame: Frame; fileId: string; crop: [x0, y0, x1, y1] }   // crop is in parts of the picture, 0 to 1
   | { type: 'tape'; frame: Frame; color: string; open: boolean }
   | { type: 'link'; frame: Frame; color: string; to: { page: string } | { url: string } }   // a page may be in another notebook, or gone
-  | { type: 'shape'; shape: 'line' | 'arrow' | 'triangle' | 'rect' | 'ellipse'; pts: number[]; color: string; size: number });
-  // pts is flat x, y: 2 points for a line or arrow, 3 for a triangle, the 4 corners for a rectangle or ellipse
+  | { type: 'shape'; shape: 'line' | 'arrow' | 'triangle' | 'rect' | 'ellipse' | 'diamond' | 'pentagon' | 'hexagon' | 'star'; pts: number[]; color: string; size: number; dash?: 'dash' | 'dot' });
+  // pts is flat x, y: 2 points for a line or arrow, the 4 corners for a rectangle or ellipse, every corner for the rest. SHAPES says how many
 
 type Frame = { x: number; y: number; w: number; h: number; angle: number }; // degrees clockwise about the centre
 
@@ -95,6 +95,7 @@ type Stroke = {          // frozen
   tool: 'fountain' | 'ball' | 'marker';
   color: string;         // "#rrggbb"
   size: number;          // nominal width in points
+  dash?: 'dash' | 'dot'; // missing means solid
   layer: 0 | 1;          // 0 notes, 1 from memory
   t: number;             // when the pen touched, ms since 1970
   d: number;             // how long it stayed down, ms

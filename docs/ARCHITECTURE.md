@@ -180,6 +180,12 @@ Add to this list; do not rewrite history.
 
 **D50. The app is hosted on Vercel, by itself.** `app/` goes up as plain files to ink-twice.vercel.app, with no build. `app/vercel.json` sends the same safety headers as `server/app.js`: change both together. There is no sync there, because `server/` is not hosted yet. Notebooks belong to the address they were made at, so the address should not change.
 
+**D51. A new version waits until the app is closed.** `sw.js` does not call `skipWaiting`. It used to, and then deleted the old files while an open page could still be loading them, so the page could mix two versions. Now the new files download beside the old ones and take over when every page of the app is closed. A reload alone does not update it.
+
+**D52. A broken line is a solid one drawn with gaps.** A stroke keeps every point and a `dash` field, and only the outline leaves gaps. Storing each dash as a stroke would have been less code to draw, but one line would then be forty things to pick up, undo and sync.
+
+**D53. The app reads the clipboard only when Paste is tapped.** So it cannot know beforehand whether there is a picture, and Paste is always shown. A picture there wins over what was copied in the app, because copying in the app puts words on the clipboard.
+
 ## Budgets
 
 | What | Target |

@@ -21,6 +21,8 @@ A `Ribbon` joins the midpoints of neighbouring samples with quadratic curves, sa
 
 Every disc and quad winds the same way. With a nonzero fill, overlaps add up and can never cancel, so a hairpin turn cannot leave a hole. The usual method, one polygon down the left side and back up the right, fails at exactly those turns. Keep the winding test passing.
 
+**Dashes and dots.** A `Ribbon` may have a dash pattern, from `dashOf()`. It counts how far along the line it is and writes only the pieces that are inked, so the pattern does not depend on speed or on where samples fell, and the live end carries on where the settled part stopped. The stored points are the same as for a solid line: the eraser, the lasso and hold to straighten treat it as one. Erasing part of it starts the pattern afresh on what is left. Shapes write their own pieces, stretched a little so that a closed one shows no seam.
+
 A whole stroke is one path and one fill. That is also why the highlighter does not darken where it crosses itself.
 
 | Tool | Radius from size s and pressure p | Opacity |

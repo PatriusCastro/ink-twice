@@ -1,7 +1,7 @@
 // Everything that comes from outside is rebuilt here, field by field, before the app or the server
 // believes it: backup files, and ops from other devices. Nothing unknown gets through.
 import { clamp } from './geometry.js';
-import { INKS, makeStroke } from './ink.js';
+import { DASHES, INKS, makeStroke } from './ink.js';
 import { BINDINGS, PICTURES, SIDES, SIZES, cleanTags, isPaper, isTone, webAddress } from './model.js';
 import { LINK_COLOUR, SHAPES, makeObject } from './objects.js';
 import { cleanSpans } from './sound.js';
@@ -17,13 +17,14 @@ export function background(b, newFile) {
   return fileId && Number.isInteger(b.index) && b.index >= 0 ? { background: { kind: 'pdf', fileId, index: b.index, rotate: pick(b.rotate, [0, 90, 180, 270], 0) } } : {};
 }
 
+const broken = ({ dash }) => DASHES.includes(dash) && { dash };
 const colour = (v, d = '#1d2b6b') => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
 const numbers = (list, n) => Array.isArray(list) && list.length === n && list.every((v) => Number.isFinite(v) && Math.abs(v) < 1e5);
 
 /** One object, rebuilt field by field. Null if it makes no sense or its picture is gone. newPage maps an old page id to the one to use. */
 export function object(o, newFile, newPage) {
   const layer = o?.layer ? 1 : 0;
-  if (o?.type === 'shape') return Object.hasOwn(SHAPES, o.shape) && numbers(o.pts, SHAPES[o.shape] * 2) ? makeObject({ type: 'shape', layer, shape: o.shape, pts: o.pts, color: colour(o.color), size: clamp(num(o.size, 2), 0.2, 200) }) : null;
+  if (o?.type === 'shape') return Object.hasOwn(SHAPES, o.shape) && numbers(o.pts, SHAPES[o.shape] * 2) ? makeObject({ type: 'shape', layer, shape: o.shape, pts: o.pts, color: colour(o.color), size: clamp(num(o.size, 2), 0.2, 200), ...broken(o) }) : null;
   const f = o?.frame;
   if (!f || !numbers([f.x, f.y, f.w, f.h, f.angle], 5) || f.w <= 0 || f.h <= 0) return null;
   const base = { type: o.type, layer, frame: f };
@@ -42,7 +43,7 @@ export const sheetSize = (v) => (typeof v === 'string' && Object.hasOwn(SIZES, v
 
 /** One stroke, or null if it cannot be drawn. */
 export const stroke = (s, now = 0) => (typeof s?.tool === 'string' && Object.hasOwn(INKS, s.tool) && Array.isArray(s.pts) && s.pts.length >= 3 && s.pts.length % 3 === 0 && s.pts.every(Number.isFinite)
-  ? makeStroke({ tool: s.tool, color: colour(s.color), size: num(s.size, 2), layer: s.layer ? 1 : 0 }, s.pts, num(s.t, now), num(s.d, 0)) : null);
+  ? makeStroke({ tool: s.tool, color: colour(s.color), size: num(s.size, 2), layer: s.layer ? 1 : 0, ...broken(s) }, s.pts, num(s.t, now), num(s.d, 0)) : null);
 
 // ---------- ops, see core/sync.js. Files go by their sha256 here, because every device has its own ids for them.
 

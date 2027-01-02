@@ -213,7 +213,8 @@ figcaption { display: flex; align-items: center; font-weight: 600; } figcaption 
 .choice { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; } .choice legend { font-size: 16px; font-weight: 600; padding: 0 0 5px; }
 .choice button { flex: 1 1 auto; min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: 16px; font-weight: 600; background: var(--tint); } .choice [aria-pressed=true] { background: var(--act); color: var(--on-act); }
 .row { display: flex; flex-wrap: wrap; gap: 4px; } .inkmenu { display: grid; gap: 12px; width: 200px; } .trial { width: 200px; height: 56px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); }
-.inkmenu:has(.trial) { gap: 8px; } .inkmenu:has(.trial) .slide { display: grid; grid-template-columns: 1fr; gap: 0; } .inkmenu:has(.trial) .slide input { width: 100%; height: 32px; }
+.inkmenu:has(.trial) { gap: 8px; } .inkmenu .slide { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; } .inkmenu .slide input { grid-column: 1 / -1; width: 100%; height: 32px; } .slide output { color: var(--soft); font-variant-numeric: tabular-nums; }
+.drawn button { display: grid; place-items: center; padding: 0; flex: 1 1 56px; } /* three in a row */
 .kinds { display: grid; width: 262px; } .kinds > strong { padding: 0 8px 6px; } .kinds > div { display: flex; } .kinds > div .item { flex: 1; } .kinds > div .item > svg:last-child { margin-left: auto; } .kinds [aria-pressed=false] { color: var(--soft); font-weight: 400; } .kinds [aria-pressed=false] > svg:last-child { visibility: hidden; } .kinds .item:disabled { opacity: 1; }
 .only { flex: none; min-width: 56px; min-height: 46px; border-radius: 10px; font-size: 16px; color: var(--soft); } .only:hover { background: var(--tint); }
 .tools .kit [data-some] { position: relative; } .tools .kit [data-some]::after { content: ""; position: absolute; right: 5px; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: #ffce3a; box-shadow: 0 0 0 2px var(--tray); } /* the lasso leaves something alone */
@@ -312,6 +313,7 @@ body.viewing { overflow-y: auto; } #viewer { max-width: 948px; margin: 0 auto; p
 @media (min-width: 641px) { #editor:has(#rec:not([hidden])) > header { grid-template-columns: 46px minmax(0, 1fr) auto auto; } }
 @media (min-width: 641px) and (max-width: 1079px) { #editor:has(#rec:not([hidden])) #modes button { width: 52px; padding: 0; } #editor:has(#rec:not([hidden])) #modes span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; } }
 /* a phone on its side, or a short window: everything in the tray must scroll, so pens stay inside it */
-@media (min-width: 641px) and (max-height: 619px), (min-width: 641px) and (max-width: 1079px) and (max-height: 800px) {
+@media (min-width: 1080px) and (max-height: 720px) { #dock { top: 8px; gap: 8px; padding-top: 8px; padding-bottom: 8px; } .tools { gap: 4px; } } /* a small iPad on its side: the same tray, packed closer */
+@media (min-width: 641px) and (max-height: 659px), (min-width: 641px) and (max-width: 1079px) and (max-height: 800px) {
   #dock { top: 8px; bottom: auto; max-height: calc(100% - 16px); overflow: hidden auto; scrollbar-width: none; --out: 12px; --hide: -98px; }
 }

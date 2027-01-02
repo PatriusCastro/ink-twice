@@ -191,6 +191,19 @@ export function linePoints(x0, y0, x1, y1) {
   return out;
 }
 
+/** Corners in a box from 0 to 1. Those with many sides sit on a circle. */
+const ring = (n, inner = 1) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2, r = (i % 2 ? inner : 1) / 2; return [0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)]; }).flat();
+const BOX = [0, 0, 1, 0, 1, 1, 0, 1];
+const CORNERS = { triangle: [0.5, 0, 1, 1, 0, 1], rect: BOX, ellipse: BOX, diamond: [0.5, 0, 1, 0.5, 0.5, 1, 0, 0.5], pentagon: ring(5), hexagon: ring(6), star: ring(10, 0.45) };
+/** The points of a shape drawn by dragging from one corner to the other. Nearly level becomes level, and nearly as wide as high becomes just as wide. */
+export function between(shape, x0, y0, x1, y1) {
+  if (shape === 'line' || shape === 'arrow') return level([x0, y0, x1, y1]);
+  let w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+  if (Math.abs(w - h) < Math.max(w, h) * 0.08) w = h = Math.max(w, h);
+  const x = x1 < x0 ? x0 - w : x0, y = y1 < y0 ? y0 - h : y0;
+  return CORNERS[shape].map((v, i) => (i % 2 ? y + v * h : x + v * w));
+}
+
 function flatBase(tri) {
   for (let i = 0; i < 3; i++) {
     const j = (i + 1) % 3, [a, b] = [tri[i], tri[j]];

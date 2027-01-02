@@ -206,6 +206,7 @@ test('ink is written as lines: one for an even pen, several for a pressure pen, 
   assert.ok(count(pen, 'S') > 3 && count(pen, 'f') === 0);
   assert.deepEqual([count(pale, 'S'), count(pale, 'f')], [0, 1]);
   assert.match(ops(stroke([5, 6, 0.5]), 1), /5 6 m\n5 6 l\nS$/);
+  assert.deepEqual([count(ops(stroke(pts, { dash: 'dot' }), 1), 'S'), count(ops(stroke(pts, { dash: 'dot' }), 1), 'f')], [0, 1], 'a broken line is its own outline, so its gaps stay open');
 });
 
 test('a filled outline is one path, with discs and quads turning the same way', () => {

@@ -12,7 +12,7 @@ Open the printed address on your computer, or the Wi-Fi address on your iPad. Ov
 
 To bring in a PDF, tap Import a PDF, or drop files on the shelf from a computer. To send one out, open More in a notebook and choose Export as PDF.
 
-To draw a clean shape, hold the pen still at the end of it. To add a picture, use the picture button in the tray, paste one, or drop it on a page.
+To draw a clean shape, hold the pen still at the end of it, or use Shapes in the tray. To add a picture, use the picture button in the tray, drop one on a page, or copy it anywhere and tap Paste.
 
 To find something, type in the search field on the shelf. It looks in names, tags, typed text and PDFs, and forgives a wrong letter. It cannot read handwriting yet. To file a notebook, drag it onto a folder, or use its More button. Deleted notebooks wait in the bin for 30 days.
 

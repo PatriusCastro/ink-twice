@@ -1,10 +1,10 @@
 // Things on a page that are not ink: text, pictures, shapes and tape. Like
 // strokes they never change: an edit makes a new object with a new id.
-import { boundsOf, inPolygon, mover, overlaps, segmentSegment } from './geometry.js';
-import { makeStroke, newId, transformStroke } from './ink.js';
+import { boundsOf, clamp, inPolygon, mover, overlaps, segmentSegment } from './geometry.js';
+import { dashOf, makeStroke, newId, transformStroke } from './ink.js';
 
 export const LINK_COLOUR = '#2f63d9';
-export const SHAPES = { line: 2, arrow: 2, triangle: 3, rect: 4, ellipse: 4 }; // corners each one is stored as
+export const SHAPES = { line: 2, arrow: 2, triangle: 3, rect: 4, ellipse: 4, diamond: 4, pentagon: 5, hexagon: 6, star: 10 }; // corners each one is stored as
 const round = (v) => Math.round(v * 100) / 100, fine = (v) => Math.round(v * 1e4) / 1e4; // fine enough that scaling text never moves a line break
 const flat = (pts) => pts.flatMap(([x, y]) => [x, y, 0]);
 
@@ -15,13 +15,13 @@ export function corners({ x, y, w, h, angle }) {
 }
 
 /** A shape's outline as points. An ellipse is stored as the four corners of the box around it. */
-export function outlineOf(o) {
+export function outlineOf(o, steps = 40) {
   const p = [];
   for (let i = 0; i < o.pts.length; i += 2) p.push([o.pts[i], o.pts[i + 1]]);
   if (o.shape === 'line' || o.shape === 'arrow') return p;
   if (o.shape !== 'ellipse') return [...p, p[0]];
   const [cx, cy, ux, uy, vx, vy] = axes(p);
-  return Array.from({ length: 41 }, (_, i) => { const t = (i / 20) * Math.PI, c = Math.cos(t), s = Math.sin(t); return [cx + ux * c + vx * s, cy + uy * c + vy * s]; });
+  return Array.from({ length: steps + 1 }, (_, i) => { const t = (i / steps) * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t); return [cx + ux * c + vx * s, cy + uy * c + vy * s]; });
 }
 const axes = ([a, b, c, d]) => [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (b[0] - a[0]) / 2, (b[1] - a[1]) / 2, (d[0] - a[0]) / 2, (d[1] - a[1]) / 2];
 
@@ -32,23 +32,43 @@ export function arrowHead(o) {
   return [[x1 + ux * c - uy * s, y1 + ux * s + uy * c], [x1 + ux * c + uy * s, y1 - ux * s + uy * c]];
 }
 
+/** A shape's outline in dashes or dots. They are stretched a little, so that a line ends on one and a closed shape shows no seam. */
+function broken(o, path) {
+  const p = outlineOf(o, 160), closed = o.shape !== 'line' && o.shape !== 'arrow', ends = [0];
+  for (let i = 1; i < p.length; i++) ends.push(ends[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+  const all = ends.at(-1), { on, period } = dashOf(o.dash, o.size), n = Math.min(5000, Math.max(closed ? 3 : on ? 0 : 1, Math.round((closed ? all : all - on) / period))), k = all / (closed ? n * period : n * period + on);
+  let i = 1;
+  const at = (s) => { while (i < p.length - 1 && ends[i] < s) i++; const t = clamp((s - ends[i - 1]) / (ends[i] - ends[i - 1] || 1), 0, 1); return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * t, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * t]; };
+  for (let j = 0; j < (closed ? n : n + 1); j++) {
+    const s = j * period * k, e = s + on * k, [x, y] = at(s);
+    path.moveTo(x, y);
+    if (!on) { path.lineTo(x + 0.01, y); continue; } // a canvas draws nothing for a line with no length at all
+    while (i < p.length - 1 && ends[i] < e) path.lineTo(...p[i++]); // round the corners it passes
+    path.lineTo(...at(e));
+  }
+}
+
 /** Writes a shape to a canvas path, a Path2D or the PDF path writer. */
 export function shapePath(o, path) {
   const p = outlineOf(o);
-  if (o.shape === 'ellipse') {
-    const [cx, cy, ux, uy, vx, vy] = axes([[o.pts[0], o.pts[1]], [o.pts[2], o.pts[3]], [o.pts[4], o.pts[5]], [o.pts[6], o.pts[7]]]), K = 0.5523;
-    const at = (a, b) => [cx + ux * a + vx * b, cy + uy * a + vy * b];
-    path.moveTo(...at(1, 0));
-    for (const [a, b, c] of [[[1, K], [K, 1], [0, 1]], [[-K, 1], [-1, K], [-1, 0]], [[-1, -K], [-K, -1], [0, -1]], [[K, -1], [1, -K], [1, 0]]]) path.bezierCurveTo(...at(...a), ...at(...b), ...at(...c));
-    path.closePath();
-    return path;
+  if (o.dash) broken(o, path);
+  else if (o.shape === 'ellipse') ellipsePath(o, path);
+  else {
+    path.moveTo(...p[0]);
+    const closed = o.shape !== 'line' && o.shape !== 'arrow';
+    for (const q of closed ? p.slice(1, -1) : p.slice(1)) path.lineTo(...q);
+    if (closed) path.closePath();
   }
-  path.moveTo(...p[0]);
-  const closed = o.shape !== 'line' && o.shape !== 'arrow';
-  for (const q of closed ? p.slice(1, -1) : p.slice(1)) path.lineTo(...q);
-  if (closed) path.closePath();
-  if (o.shape === 'arrow') { const [a, b] = arrowHead(o); path.moveTo(...a); path.lineTo(o.pts[2], o.pts[3]); path.lineTo(...b); }
+  if (o.shape === 'arrow') { const [a, b] = arrowHead(o); path.moveTo(...a); path.lineTo(o.pts[2], o.pts[3]); path.lineTo(...b); } // the head is solid even when the line is not
   return path;
+}
+
+function ellipsePath(o, path) {
+  const [cx, cy, ux, uy, vx, vy] = axes([[o.pts[0], o.pts[1]], [o.pts[2], o.pts[3]], [o.pts[4], o.pts[5]], [o.pts[6], o.pts[7]]]), K = 0.5523;
+  const at = (a, b) => [cx + ux * a + vx * b, cy + uy * a + vy * b];
+  path.moveTo(...at(1, 0));
+  for (const [a, b, c] of [[[1, K], [K, 1], [0, 1]], [[-K, 1], [-1, K], [-1, 0]], [[-1, -K], [-K, -1], [0, -1]], [[K, -1], [1, -K], [1, 0]]]) path.bezierCurveTo(...at(...a), ...at(...b), ...at(...c));
+  path.closePath();
 }
 
 /** The middle of a link's arrow badge, just past the lower right corner of what it marks. */
@@ -128,9 +148,9 @@ export function cropTo(o, crop) {
 
 /** A shape as ballpoint strokes, so that the precise eraser can rub out part of it. */
 export function shapeInk(o) {
-  const ink = (pts) => makeStroke({ tool: 'ball', color: o.color, size: round(o.size / 0.84), layer: o.layer }, pts.flatMap(([x, y]) => [round(x), round(y), 0.5]));
+  const ink = (pts, dash) => makeStroke({ tool: 'ball', color: o.color, size: round(o.size / 0.84), layer: o.layer, dash }, pts.flatMap(([x, y]) => [round(x), round(y), 0.5]));
   const [a, b] = o.shape === 'arrow' ? arrowHead(o) : [];
-  return [ink(outlineOf(o)), ...(a ? [ink([a, [o.pts[2], o.pts[3]], b])] : [])];
+  return [ink(outlineOf(o), o.dash), ...(a ? [ink([a, [o.pts[2], o.pts[3]], b])] : [])];
 }
 
 /** Draws a link: a line under what it marks, and an arrow to tap. Any 2D context will do, the PDF writer too. */
