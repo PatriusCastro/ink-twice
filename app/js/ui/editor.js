@@ -6,7 +6,7 @@ import { History, SIZES, contents, listOutline, newPage, sizeOf, webAddress } fr
 import { LINK_COLOUR, caughtObject, corners, cropTo, hits, lockText, makeObject, shapeInk, sized, tapeFrame, touchesShape, transformThing } from '../core/objects.js';
 import { drawInk, drawPaper, drawStroke, pageToCanvas, showsPdf, textHeight, toneOf } from '../core/render.js';
 import { caught, rubOut, touches } from '../core/select.js';
-import { adjust, level, recognise, straighten } from '../core/shapes.js';
+import { adjust, level, linePoints, recognise, straighten } from '../core/shapes.js';
 import { LINE, fontFor } from '../core/text.js';
 import { catchBook, catchPage, replay } from '../core/sync.js';
 import { exportPdf } from '../data/export.js';
@@ -22,7 +22,7 @@ import { Pictures, picturesFor, takePicture, textPicture } from './pictures.js';
 import { openWeb, prefs } from './platform.js';
 import { Ruler } from './ruler.js';
 import { Sound } from './sound.js';
-import { $, colourPicker, INK, INK_NAMES, ask, choice, el, item, menu, mixer, paperPicker, screenMenu, sizePicker, toast } from './kit.js';
+import { $, colourPicker, INK, INK_NAMES, ask, choice, el, item, menu, mixer, paperPicker, screenMenu, sizePicker, toast, waiting } from './kit.js';
 
 
 const GLOW = ['#ffd400', '#ff8fb1', '#5fd6a4', '#7fc1ff', '#ff9a4d'];
@@ -44,8 +44,8 @@ const TIPS = {
 };
 const WIDTHS = { fountain: [1.4, 2.1, 3.4], ball: [1.2, 1.8, 2.8], marker: [12, 20, 30], eraser: [5, 10, 22], text: [12, 16, 24], tape: [14, 20, 32] };
 const SIZE_NAMES = ['Thin', 'Medium', 'Thick'], TEXT_NAMES = ['Small', 'Medium', 'Large'];
-const DEFAULTS = { fountain: { color: INK[0], size: 2.1, ...FEEL }, ball: { color: INK[1], size: 1.8 }, marker: { color: GLOW[0], size: 20, straight: true }, eraser: { size: 10, whole: true }, lasso: {}, text: { color: INK[0], size: 16, bold: false, align: 'left', font: 'sans' }, tape: { color: TAPE[0], size: 20 }, laser: {} };
-const HOLD_MS = 500, HOLD_PX = 5; // resting this long within this distance asks for a clean shape
+const DEFAULTS = { fountain: { color: INK[0], size: 2.1, ...FEEL }, ball: { color: INK[1], size: 1.8 }, marker: { color: GLOW[0], size: 20, auto: false }, eraser: { size: 10, whole: true }, lasso: {}, text: { color: INK[0], size: 16, bold: false, align: 'left', font: 'sans' }, tape: { color: TAPE[0], size: 20 }, laser: {} };
+const HOLD_MS = 500, HOLD_PX = 8; // resting this long within this distance asks for a clean shape. A hand at rest still drifts a little
 const TAP_PX = 6, TAP_MS = 300;
 const FADE_MS = 900;
 const sheet = ({ tone }, things) => ({ tone, strokes: things.filter((s) => !s.type), objects: things.filter((s) => s.type) }); // enough of a page for drawInk
@@ -86,7 +86,8 @@ export class Editor {
     this.proxies = new Map();
     this.seen = new Set(); // thumbnails now in view
     this.thumbq = Promise.resolve();
-    this.backdrop = new Backdrop({ ready: () => { this.redraw(this.moving); this.drawPagesPanel(); }, busy: () => !!this.stroke, failed: (e) => toast(e.message) });
+    this.backdrop = new Backdrop({ ready: () => { this.redraw(this.moving); this.drawPagesPanel(); }, busy: () => !!this.stroke, failed: (e) => { toast(e.message); this.redraw(this.moving); } });
+    this.waits = new Map(); // page id -> its loading sign
     this.pics = new Pictures({ ready: () => this.redraw(this.moving), busy: () => !!this.stroke });
     this.ruler = new Ruler((e) => this.input.palm(e));
     this.sound = new Sound({
@@ -153,15 +154,22 @@ export class Editor {
     this.cam.settle();
   }
 
-  /** Saves and leaves, for the shelf or for another notebook. False if it had to stay, because ink could not be saved. */
+  /** Saves and leaves, for the shelf or for another notebook. False if it stayed, because something could not be saved. */
   async close(toShelf = true) {
     this.deselect();
     await this.sound.close();
-    const at = this.cam.current();
+    const at = this.cam.current(), changed = this.bookDirty; // the place you were at is not worth a question
     if (at !== this.book.lastPage) { this.book.lastPage = at; this.bookDirty = true; }
 
     await this.flush();
-    if (!toShelf && this.dirty.size && await store.getBook(this.book.id)) { await this.sound.open(this.book); return false; }
+    const unsaved = (this.dirty.size || (changed && this.bookDirty)) && await store.getBook(this.book.id).catch(() => true); // one deleted elsewhere has nowhere to be saved
+    if (unsaved && !(toShelf && await ask({
+      title: 'Your last changes are not saved', note: 'This device could not save them, most likely because it is full. Stay here to keep them. Make some room on the device, then go back again. If you leave now, they are lost.',
+      yes: ['trash', 'Leave and lose them'], no: 'Stay here',
+    }))) { await this.sound.open(this.book); return false; }
+    clearTimeout(this.timer); // what is left unsaved ends here, and never reaches the next notebook
+    this.dirty.clear();
+    this.bookDirty = false;
     if (this.trash.size) await store.save({ dropPages: [...this.trash] }).catch(() => {});
     this.togglePanel(false);
     this.clearPanel();
@@ -172,7 +180,8 @@ export class Editor {
     this.proxies.clear();
     this.root.hidden = true;
     this.book = null;
-    return toShelf ? this.onClose() : true;
+    if (toShelf) await this.onClose();
+    return true;
   }
 
   touch(page) {
@@ -344,6 +353,7 @@ export class Editor {
       this.placeSelection();
       this.placeTyping();
       this.placeAdders();
+      this.placeWaits();
       this.status();
       this.tend();
     });
@@ -504,7 +514,7 @@ export class Editor {
       const rule = this.ruler.edge(pt, INKS[tool].radius(size, 0.5) * this.cam.z), q = rule ? this.local(rule(pt), i) : { x, y };
       builder.add(q.x, q.y, pt.p, pt.t);
       const s = Object.assign(this.stroke, { kind: 'ink', builder, path, ahead: [], rule, rest: pt, since: performance.now() });
-      if (tool !== 'marker') s.timer = setTimeout(() => this.held(s), HOLD_MS);
+      s.timer = setTimeout(() => this.held(s), HOLD_MS);
     } else if (tool === 'eraser') {
       Object.assign(this.stroke, { kind: 'erase', x, y });
       this.erase(x, y);
@@ -541,6 +551,8 @@ export class Editor {
     if (s.kind === 'laser') {
       const t = performance.now();
       for (const pt of pts) this.trail.push({ x: pt.x, y: pt.y, t });
+    } else if (s.kind === 'straight') {
+      s.shown = makeStroke(s.builder.style, linePoints(...adjust(s.found, s.grip, this.local(last, s.i))));
     } else if (s.kind === 'shape') {
       s.shown = makeObject({ ...s.shown, pts: adjust(s.found, s.grip, this.local(last, s.i)) });
     } else if (s.kind === 'tape') {
@@ -570,10 +582,15 @@ export class Editor {
   /** The pen may have come to rest. If what it drew is clearly a shape, show that instead. Runs between events, never in one. */
   held(s) {
     if (this.stroke !== s || s.kind !== 'ink') return;
-    const left = HOLD_MS - (performance.now() - s.since), found = left <= 0 && s.tried !== s.since && recognise(s.builder.pts);
+    const { tool, color, size } = s.builder.style, { pts } = s.builder;
+    const left = HOLD_MS - (performance.now() - s.since), ask = left <= 0 && s.tried !== s.since, line = ask && tool === 'marker' && !s.rule && straighten(pts);
+    const found = line ? { shape: 'line', pts: [line[0], line[1], line.at(-3), line.at(-2)] } : ask && tool !== 'marker' && recognise(pts);
     if (left <= 0) s.tried = s.since;
     if (!found) { s.timer = setTimeout(() => this.held(s), left > 0 ? left : HOLD_MS); return; }
-    const { tool, color, size } = s.builder.style;
+    if (line) { // it stays highlighter, and its end follows the pen
+      Object.assign(s, { kind: 'straight', found, grip: this.local(s.at, s.i), shown: makeStroke(s.builder.style, line) });
+      return this.livesoon();
+    }
     Object.assign(s, { kind: 'shape', found, grip: this.local(s.at, s.i), shown: makeObject({ type: 'shape', layer: this.layer, shape: found.shape, pts: found.pts, color, size: INKS[tool].radius(size, 0.5) * 2 }) });
     this.livesoon();
   }
@@ -615,7 +632,7 @@ export class Editor {
       const tape = tap && this.topAt(s.page, s.x0, s.y0, ['tape']);
       if (tape && (!tape.open || s.from.t - (this.inkAt ?? -Infinity) > 1500)) return this.toggleTape(s.page, tape);
       this.inkAt = s.at.t;
-      const drawn = s.builder.finish(), line = drawn.tool === 'marker' && this.tools.marker.straight && !s.rule && straighten(drawn.pts);
+      const drawn = s.builder.finish(), line = drawn.tool === 'marker' && this.tools.marker.auto && !s.rule && straighten(drawn.pts);
       const st = line ? makeStroke(drawn, line, drawn.t, drawn.d) : drawn;
       s.page.strokes = [...s.page.strokes, st];
       this.commit(s.page, s.before);
@@ -629,6 +646,12 @@ export class Editor {
         ctx.restore();
         this.paintLive();
       }
+    } else if (s.kind === 'straight') {
+      const drawn = s.builder.finish();
+      this.inkAt = s.at.t;
+      s.page.strokes = [...s.page.strokes, makeStroke(drawn, s.shown.pts, drawn.t, drawn.d)];
+      this.commit(s.page, s.before);
+      this.redraw();
     } else if (s.shown) {
       s.page.objects = [...s.page.objects, s.shown];
       this.commit(s.page, s.before);
@@ -1298,6 +1321,23 @@ export class Editor {
     this.sync();
   }
 
+  /** A loading sign on each page in view that is not drawn yet. You can write under it. */
+  placeWaits() {
+    const { cam, waits } = this, want = new Map();
+    for (const i of this.book ? cam.visible() : []) {
+      const page = this.pages[i], f = cam.frames[i];
+      if (page.strokes && !(showsPdf(page, this.mode) && this.backdrop.pending(page))) continue;
+      const a = cam.toScreen(f.x + f.w / 2, f.y), y0 = Math.max(0, a.y), y1 = Math.min(cam.vh, a.y + f.h * cam.z);
+      if (y1 - y0 > 120) want.set(page.id, [a.x, (y0 + y1) / 2, i]);
+    }
+    for (const [id, w] of waits) if (!want.has(id)) { w.remove(); waits.delete(id); }
+    for (const [id, [x, y, i]] of want) {
+      let w = waits.get(id);
+      if (!w) { waits.set(id, (w = waiting(`Loading page ${i + 1}`))); $('#adders').append(w); }
+      w.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    }
+  }
+
   /** An Add page button under each page in view. Between pages it needs room, so that it never covers ink. */
   placeAdders() {
     const { cam, adders } = this, seen = cam.visible(), want = new Map();
@@ -1532,8 +1572,8 @@ export class Editor {
       this.tryPen(box);
     }
     if (this.tool === 'marker') {
-      box.append(choice('Straighten lines', [['yes', 'On'], ['no', 'Off']], t.straight ? 'yes' : 'no', (v) => { t.straight = v === 'yes'; this.saveTools(); }),
-        el('small', '', 'A nearly straight stroke becomes straight when you lift the pen. Curves stay as you drew them.'));
+      box.append(choice('Straighten lines', [['no', 'When I hold'], ['yes', 'Always']], t.auto ? 'yes' : 'no', (v) => { t.auto = v === 'yes'; this.saveTools(); }),
+        el('small', '', 'Hold still at the end of a line and it becomes straight. Always does it each time you lift the pen. Curves stay as you drew them.'));
     }
     if (this.tool === 'text') {
       const fonts = choice('Font', FONT_NAMES, t.font, (v) => { t.font = v; this.saveTools(); });

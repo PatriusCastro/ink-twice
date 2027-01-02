@@ -5,12 +5,13 @@ import { boundsOf, pointSegment } from './geometry.js';
 const SMALLEST = 42; // points across. Most handwriting is smaller, and an O must stay an O
 const SURE = 0.5; // least confidence that snaps
 const N = 96;
+const STEP = 4; // points between samples when looking for a line
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** N points evenly spaced along the stroke, so pauses and speed no longer count. */
-function even(pts) {
+function even(pts, least = 1) {
   const p = [];
-  for (let i = 0; i < pts.length; i += 3) p.push([pts[i], pts[i + 1]]);
+  for (let i = 0; i < pts.length; i += 3) { const q = [pts[i], pts[i + 1]]; if (!p.length || gap(p.at(-1), q) >= least || i + 3 >= pts.length) p.push(q); } // a resting or shaking hand adds no length
   let length = 0;
   for (let i = 1; i < p.length; i++) length += gap(p[i - 1], p[i]);
   const out = [p[0]], step = length / (N - 1);
@@ -36,10 +37,32 @@ const mean = (list) => list.reduce((s, v) => s + v, 0) / list.length;
 /** How far the points stray from a straight line between two of them. */
 const stray = (p, a, b) => Math.max(...p.map((q) => pointSegment(q[0], q[1], a[0], a[1], b[0], b[1])));
 
-function asLine({ p, length }) {
-  const a = p[0], b = p.at(-1), d = gap(a, b);
-  if (d < SMALLEST || length > d * 1.14) return null;
-  return { shape: 'line', pts: level([...a, ...b]), confidence: 1 - stray(p, a, b) / d / 0.11 };
+/**
+ * The straight line a hand meant: { from, to, doubt }, with doubt from 0 to 1, or null for a dot, a curve or a scribble.
+ * Hands shake, bow from the wrist, and hook as the pen lands and lifts. So it takes steps of a few points, in which a
+ * shake adds no length, fits a line through all of them, and judges only what is between the ends.
+ */
+function lineOf(pts) {
+  const p = [[pts[0], pts[1]]];
+  for (let i = 3; i < pts.length; i += 3) { const q = [pts[i], pts[i + 1]]; if (gap(p.at(-1), q) >= STEP) p.push(q); }
+  if (p.length < 2) return null;
+  const mx = mean(p.map((q) => q[0])), my = mean(p.map((q) => q[1]));
+  let xx = 0, xy = 0, yy = 0;
+  for (const [x, y] of p) { xx += (x - mx) ** 2; xy += (x - mx) * (y - my); yy += (y - my) ** 2; }
+  const turn = Math.atan2(2 * xy, xx - yy) / 2, on = ([x, y], ux, uy) => (x - mx) * ux + (y - my) * uy;
+  const c = Math.cos(turn), s = Math.sin(turn), cut = p.length < 6 ? 0 : Math.max(1, Math.round(p.length * 0.06)), mid = p.slice(cut, p.length - cut);
+  const d = Math.abs(on(p.at(-1), c, s) - on(p[0], c, s)), run = Math.abs(on(mid.at(-1), c, s) - on(mid[0], c, s));
+  let length = 0;
+  for (let i = 1; i < mid.length; i++) length += gap(mid[i - 1], mid[i]);
+  const doubt = Math.max(Math.max(...mid.map((q) => Math.abs(on(q, -s, c)))) / Math.max(4.5, Math.min(d * 0.07, 18)), (length / run - 1) / 0.18);
+  if (d < 18 || !(doubt <= 1)) return null;
+  const [, , ux, uy] = level([0, 0, c, s]), at = (q) => { const t = on(q, ux, uy); return [mx + ux * t, my + uy * t]; };
+  return { from: at(p[0]), to: at([pts.at(-3), pts.at(-2)]), doubt };
+}
+
+function asLine(pts) {
+  const line = lineOf(pts);
+  return line && gap(line.from, line.to) >= SMALLEST ? { shape: 'line', pts: [...line.from, ...line.to], confidence: 1 - line.doubt * (1 - SURE) } : null;
 }
 
 /** How far behind the tip the head cuts across the shaft. */
@@ -156,24 +179,15 @@ export function level([x0, y0, x1, y1]) {
   return [x0, y0, x1, y1];
 }
 
-/**
- * A highlighter stroke that was meant to be straight, as the points of one that is. Null for a dot, a curve or a scribble.
- * It follows the whole stroke, not its two ends, which often hook as the pen lands and lifts.
- */
+/** A highlighter stroke that was meant to be straight, as the points of one that is. Null for a dot, a curve or a scribble. */
 export function straighten(pts) {
-  const d = gap(pts, pts.slice(-3));
-  if (d < 18) return null; // also keeps a dot out of even(), which needs some length
-  const { p, length } = even(pts), a = p[0], b = p.at(-1);
-  if (length > d * 1.2 || stray(p, a, b) > Math.max(3, Math.min(d * 0.12, 16))) return null;
-  const mx = mean(p.map((q) => q[0])), my = mean(p.map((q) => q[1]));
-  let xx = 0, xy = 0, yy = 0;
-  for (const [x, y] of p) { xx += (x - mx) ** 2; xy += (x - mx) * (y - my); yy += (y - my) ** 2; }
-  const turn = Math.atan2(2 * xy, xx - yy) / 2, [, , ux, uy] = level([0, 0, Math.cos(turn), Math.sin(turn)]);
-  const from = (a[0] - mx) * ux + (a[1] - my) * uy, to = (b[0] - mx) * ux + (b[1] - my) * uy, n = Math.ceil(Math.abs(to - from) / 4), out = [];
-  for (let i = 0; i <= n; i++) { // many points, since the lasso counts them
-    const t = from + ((to - from) * i) / n;
-    out.push(Math.round((mx + ux * t) * 100) / 100, Math.round((my + uy * t) * 100) / 100, 0.5);
-  }
+  const line = lineOf(pts);
+  return line && linePoints(...line.from, ...line.to);
+}
+/** The points of a straight highlighter stroke. Many, since the lasso counts them. */
+export function linePoints(x0, y0, x1, y1) {
+  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 4)), out = [];
+  for (let i = 0; i <= n; i++) out.push(Math.round((x0 + ((x1 - x0) * i) / n) * 100) / 100, Math.round((y0 + ((y1 - y0) * i) / n) * 100) / 100, 0.5);
   return out;
 }
 
@@ -190,12 +204,12 @@ export function recognise(pts) {
   const [x0, y0, x1, y1] = boundsOf(pts);
   if (Math.max(x1 - x0, y1 - y0) < SMALLEST) return null; // also keeps out dots, which have no length to divide
   const s = even(pts);
-  let found = [asLine(s)];
+  let found = [asLine(pts)];
   if (gap(s.p[0], s.p.at(-1)) < s.length * 0.2) {
     const box = tightBox(s.p);
     // The pen must go round about once: twice is a scribble, and a word wanders further still.
     found = [asRect(s), asEllipse(s, box), asTriangle(s)].filter((f) => f && f.thin > 0.16 && s.length > f.around * 0.82 && s.length < f.around * 1.22);
-  } else found.push(asArrow(s));
+  } else found.push(asArrow(s), asArrow(even(pts, 0))); // a small head can get lost with the shakes
   const best = found.filter(Boolean).sort((a, b) => b.confidence - a.confidence)[0];
   return best && best.confidence >= SURE ? { shape: best.shape, pts: best.pts, confidence: best.confidence } : null;
 }

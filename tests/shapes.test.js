@@ -30,8 +30,25 @@ test('a dot, a dot held still and a small letter O are never shapes', () => {
   assert.equal(recognise(o), null);
 });
 
+test('a real hand: slow, shaking, bowed or hooked, and resting at the end, it still meant a line', () => {
+  let seed = 3;
+  const noise = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648 - 0.5);
+  const hand = ({ len, speed = 200, arc = 0, hook = 0, shake = 0.3, wave = 0 }) => { // 240 samples a second, then half a second at rest
+    const n = Math.round((len / speed) * 240), out = [];
+    for (let i = 0; i <= n + 120; i++) { const t = Math.min(1, i / n); out.push(100 + len * t + noise() * shake * 2, 200 + len * arc * Math.sin(Math.PI * t) + wave * Math.sin(t * 25) + Math.sin(i / 8) * shake * 2 + noise() * shake * 2 - (t < 0.08 ? hook * (1 - t / 0.08) : 0), 0.5); }
+    return out;
+  };
+  for (const len of [60, 150, 400]) for (const how of [{}, { speed: 45, shake: 0.5 }, { arc: 0.08 }, { hook: 7 }]) {
+    const p = hand({ len, ...how }), said = `${len} pt ${JSON.stringify(how)}`;
+    assert.ok(straighten(p), `highlighter: ${said}`);
+    assert.equal(recognise(p)?.shape, 'line', `pen: ${said}`);
+  }
+  for (const how of [{ arc: 0.2 }, { arc: 0.3 }, { wave: 8 }]) { assert.equal(straighten(hand({ len: 150, ...how })), null); assert.notEqual(recognise(hand({ len: 150, ...how }))?.shape, 'line'); }
+});
+
 test('clean shapes: nearly level is level, and the pen can still stretch them', () => {
-  assert.deepEqual(recognise([0, 0, 0.5, 50, 1, 0.5, 100, 3, 0.5]).pts, [0, 0, 100, 0]);
+  const [x0, y0, x1, y1] = recognise([0, 0, 0.5, 50, 1, 0.5, 100, 3, 0.5]).pts;
+  assert.ok(y0 === y1 && y0 > 0 && y0 < 3 && Math.abs(x0) < 1 && Math.abs(x1 - 100) < 1, 'level, through the middle of what was drawn');
   assert.deepEqual(adjust({ shape: 'line', pts: [0, 0, 100, 0] }, { x: 98, y: 2 }, { x: 98, y: 102 }), [0, 0, 100, 100]);
   assert.deepEqual(adjust({ shape: 'rect', pts: [0, 0, 10, 0, 10, 10, 0, 10] }, { x: 10, y: 5 }, { x: 15, y: 5 }), [-5, -5, 15, -5, 15, 15, -5, 15]);
 });

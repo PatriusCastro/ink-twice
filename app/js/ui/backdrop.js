@@ -118,6 +118,9 @@ export class Backdrop {
   /** The whole-page picture, if there is one. */
   picture(page) { return page.background ? this.whole.get(keyOf(page.background))?.canvas ?? null : null; }
 
+  /** Is its picture still being made? */
+  pending(page) { const key = keyOf(page.background); return !this.whole.has(key) && !this.broken.has(key); }
+
   /** Draws the best there is. ctx must be in page points. */
   draw(ctx, page) {
     const pic = this.picture(page), patch = this.patches.get(keyOf(page.background));

@@ -9,7 +9,7 @@ const ids = () => { const l = prefs.get('tabs', []); return Array.isArray(l) ? l
 const face = (book) => { const spine = el('i'); spine.dataset.binding = book.binding; return [spine, el('span', '', book.title)]; };
 
 export class Tabs {
-  /** now() is the notebook on screen. pick(book) goes to another, and is false if it could not. leave() goes to the shelf. */
+  /** now() is the notebook on screen. pick(book) goes to another, and is false if it could not. leave() goes to the shelf, and is false in the same way. */
   constructor({ now, pick, leave }) {
     Object.assign(this, { now, pick, leave, row: $('#books > div') });
     $('#opentab').innerHTML = icon('plus');
@@ -43,7 +43,7 @@ export class Tabs {
   async shut(book) {
     if (book.id === this.now()?.id) {
       const i = this.books.indexOf(book), next = this.books[i + 1] ?? this.books[i - 1];
-      if (next ? !(await this.pick(next)) : await this.leave()) return;
+      if (!(await (next ? this.pick(next) : this.leave()))) return;
     }
     prefs.set('tabs', ids().filter((id) => id !== book.id));
     await this.show();

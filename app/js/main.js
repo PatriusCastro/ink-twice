@@ -6,7 +6,7 @@ import * as store from './data/store.js';
 import { BIN_DAYS } from './core/model.js';
 import { Editor } from './ui/editor.js';
 import { label } from './ui/icons.js';
-import { $, menu, paintScreen, toast } from './ui/kit.js';
+import { $, loading, menu, paintScreen, toast } from './ui/kit.js';
 import { Library } from './ui/library.js';
 import { Tabs } from './ui/tabs.js';
 import { canSync, registerWorker } from './ui/platform.js';
@@ -29,10 +29,13 @@ async function start() {
   }
   await fonts;
   const open = async (book, at) => {
-    $('#library').hidden = true;
-    history.replaceState(null, '', '#' + book.id);
-    await editor.open(book, at);
-    await tabs.show();
+    const done = loading(`Opening ${book.title}`);
+    try {
+      $('#library').hidden = true;
+      history.replaceState(null, '', '#' + book.id);
+      await editor.open(book, at);
+      await tabs.show();
+    } finally { done(); }
   };
   // From one notebook to another. The browser keeps the old picture up until the new one is there, so nothing flashes.
   let going = false;
@@ -62,6 +65,7 @@ async function start() {
   // A reload, or iPadOS dropping the app from memory, returns to the same notebook.
   const last = (await store.allNotebooks()).find((b) => '#' + b.id === location.hash && !b.deletedAt);
   if (last) await open(last); else await library.show();
+  $('#loading').hidden = true;
   document.body.dataset.ready = '';
   registerWorker();
   await sweep();
@@ -84,4 +88,8 @@ async function start() {
   onImport().then(() => editor.quiet && library.find.warm()); // finishes any reading the last visit left undone, then gets search ready
 }
 
-start().catch((e) => { console.error(e); toast('Ink Twice could not start: ' + e.message); });
+start().catch((e) => {
+  console.error(e);
+  toast('Ink Twice could not start: ' + e.message);
+  if (!$('#loading').hidden) { loading('Ink Twice could not start. Close it and open it again.'); $('#loading').classList.add('stuck'); }
+});

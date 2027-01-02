@@ -55,6 +55,7 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 - What is picked up has a dashed rose frame: a corner knob for size, a knob below to turn, and for text a side grip for width. Its menu floats beside it and never covers it.
 - Each new tool explains itself once, in one message, the first time it is chosen.
 - Tap a tool to choose it. Tap it again for all its colours and its width.
+- Waiting shows our sign: a line is written, then written again in rose, with words that say what is happening. It covers the screen while the app, a notebook, a backup or a copy opens, and sits small on a page whose PDF is not drawn yet. It comes after a quarter of a second, so quick work never flashes it. Work that can count its steps has the progress bar instead.
 - Every choice of colour is a few ready-made dots, then a wheel behind a button. Touch the wheel for the colour, and slide for its brightness. Covers keep their own set, since their pictures are drawn for it.
 - Panels float over the paper and never resize it.
 - Add page sits under every page. Between two pages it shows only where there is room, so it never covers ink. The space between pages is set in the More menu and kept on the device.

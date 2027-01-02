@@ -9,7 +9,7 @@ import { Backdrop } from './backdrop.js';
 import { handOver, isPdf, takePdf, unsaved, withProgress } from './files.js';
 import { Find } from './find.js';
 import { icon, label } from './icons.js';
-import { $, ask, el, item, menu, paperPicker, screenMenu, sizePicker, toast } from './kit.js';
+import { $, ask, el, item, loading, menu, paperPicker, screenMenu, sizePicker, toast } from './kit.js';
 import { picturesFor } from './pictures.js';
 import { canShare, shareBook } from './account.js';
 import { framed, installed, onInstallable, prefs } from './platform.js';
@@ -256,7 +256,7 @@ export class Library {
       item('star', book.favourite ? 'Remove from favourites' : 'Add to favourites', async () => { await store.change([book.id], (b) => ({ ...b, favourite: !book.favourite })); this.show(); }),
       item('edit', 'Edit name, cover and tags', () => this.create(book)),
       item('pouch', 'Move to a folder', () => this.askFolder(at, book)),
-      item('clone', 'Duplicate', async () => { await this.copy(book, book.title + ' copy'); this.show(); }),
+      item('clone', 'Duplicate', async () => { const done = loading(`Duplicating ${book.title}`); try { await this.copy(book, book.title + ' copy'); await this.show(); } catch (e) { toast(e?.name === 'QuotaExceededError' ? 'This device is out of space, so there is no copy.' : e.message); } finally { done(); } }),
       ...(canShare() ? [item('link', 'Share a link', () => shareBook(book))] : []),
       item('backup', 'Back up', () => this.backup([book], book.title)),
       item('trash', 'Move to bin', async () => {
@@ -342,6 +342,7 @@ export class Library {
     const file = input.files[0];
     input.value = '';
     if (!file) return;
+    const done = loading('Restoring your backup');
     try {
       const { sets, files, lost } = await readBackup(file), known = await store.allFolders(), fresh = [];
       for (const { book, folder } of sets) { // folders travel by name, and join one of the same name
@@ -357,7 +358,7 @@ export class Library {
       else toast(sets.length === 1 ? `Restored ${sets[0].book.title}.` : `Restored ${sets.length} notebooks.`);
     } catch (e) {
       toast(e instanceof SyntaxError || e instanceof TypeError ? 'That file is not an Ink Twice backup.' : e.message);
-    }
+    } finally { done(); }
   }
 
   /** One dialog for a new notebook and for editing an old one. */

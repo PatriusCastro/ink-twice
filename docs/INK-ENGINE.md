@@ -83,7 +83,7 @@ Measured on writers kept out of the tuning: 90% or more of each shape snaps, and
 
 ## Straight highlighting
 
-When the pen lifts from a highlighter stroke, `straighten(pts)` in `core/shapes.js` decides whether it was meant to be straight. It must be at least 18 pt long, hardly longer than the way between its ends, and never stray more than 12% of that, or 16 pt. Then the best line through the whole stroke takes its place, level if it is within 4 degrees. Curves, loops and dots stay as drawn. It is on unless switched off in the highlighter's menu, and it leaves ruler lines alone.
+Hold the highlighter still for half a second and, if the stroke was meant to be straight, a straight one takes its place. Its end then follows the pen. Set to Always, the same happens each time the pen lifts. `lineOf(pts)` in `core/shapes.js` decides, for the highlighter and for lines drawn with a pen. A hand shakes, bows from the wrist, and hooks as it lands. So it steps along the stroke 4 pt at a time, in which a shake adds no length, fits a line through all of it, and judges only what is between the ends: hardly longer than the line, and never further from it than 7% of its length, or 18 pt. The line is level if it is within 4 degrees. Curves, waves, loops and dots stay as drawn. Ruler lines are left alone. Test any change with strokes that shake: clean ones hid that slow lines never straightened.
 
 ## The ruler
 

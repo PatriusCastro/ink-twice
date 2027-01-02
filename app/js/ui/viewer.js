@@ -7,7 +7,7 @@ import { pageToCanvas } from '../core/render.js';
 import { api, download } from '../data/sync.js';
 import * as store from '../data/store.js';
 import { Backdrop } from './backdrop.js';
-import { $, el } from './kit.js';
+import { $, el, loading, waiting } from './kit.js';
 import { picturesFor } from './pictures.js';
 import { openWeb } from './platform.js';
 
@@ -16,6 +16,7 @@ const local = (sha) => 'f' + sha;
 
 export async function view(token) {
   const root = $('#viewer'), list = $('#sheets'), cards = new Map();
+  const done = loading('Opening the shared notebook');
   root.hidden = false;
   document.body.classList.add('viewing');
   const from = new Backdrop(), files = new Map();
@@ -27,13 +28,14 @@ export async function view(token) {
   const draw = (card) => { turn = turn.then(async () => {
     const c = card.canvas, { page } = card;
     if (!card.seen || (card.drawn === page && c.width)) return;
+    if (!card.drawn) card.fig.dataset.busy = '';
     const wide = Math.min(2400, Math.round(c.clientWidth * (devicePixelRatio || 1))) || WIDE, k = wide / page.w;
     await Promise.all([page.background?.fileId, ...page.objects.map((o) => o.fileId)].filter(Boolean).map(need));
     const pics = await picturesFor(page, k), pdf = page.background && await from.render(page, k).catch(() => null);
     if (card.page === page && card.seen) { pageToCanvas(page, wide, 'notes', c, pdf, pics.of); card.drawn = page; }
     if (pdf) pdf.width = pdf.height = 0;
     pics.free();
-  }).catch(() => {}); };
+  }).catch(() => {}).finally(() => { delete card.fig.dataset.busy; }); };
   const watch = new IntersectionObserver((seen) => seen.forEach((e) => { const card = cards.get(e.target.dataset.id); if (!card) return; card.seen = e.isIntersecting; if (card.seen) draw(card); else card.canvas.width = card.canvas.height = 0; }), { rootMargin: '600px' });
 
   const tap = (card, e) => {
@@ -60,7 +62,7 @@ export async function view(token) {
         const fig = el('figure'), canvas = el('canvas');
         fig.dataset.id = id;
         canvas.setAttribute('role', 'img');
-        fig.append(canvas, el('figcaption'));
+        fig.append(canvas, waiting('Loading this page'), el('figcaption'));
         card = { fig, canvas, seen: false };
         canvas.onclick = (e) => tap(card, e);
         cards.set(id, card);
@@ -78,6 +80,7 @@ export async function view(token) {
   for (;;) {
     try { fill(await api('GET', `/shared/${token}`)); } catch (e) {
       if (e.status) { // turned off, or over
+        done();
         list.replaceChildren();
         cards.clear();
         $('#viewname').textContent = document.title = 'Ink Twice';
@@ -86,6 +89,7 @@ export async function view(token) {
       }
       if (!last) $('#viewsay').textContent = 'There is no connection. This page opens when there is.';
     }
+    done();
     await new Promise((ok) => setTimeout(ok, AGAIN));
   }
 }

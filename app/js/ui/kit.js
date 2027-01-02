@@ -72,6 +72,22 @@ export function ask({ title, note = '', name = 'Name', value = null, hint = '', 
   });
 }
 
+/** Covers the screen until what it returns is called. text says what is happening. */
+export function loading(text) {
+  const box = $('#loading');
+  box.querySelector('span').textContent = text;
+  box.hidden = false;
+  return () => { box.hidden = true; };
+}
+/** The same sign, small, to lay over a page. */
+export function waiting(text) {
+  const box = el('div', 'wait'), sign = $('#loading .loader').cloneNode(true);
+  sign.querySelector('span').textContent = text;
+  sign.querySelector('small').remove();
+  box.append(sign);
+  return box;
+}
+
 let gone;
 export function toast(text, action, fn) {
   const box = $('#toast');
