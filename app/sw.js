@@ -1,5 +1,5 @@
 // Offline shell. Bump VERSION on every release, or iPads keep the old files.
-const VERSION = 'ink-twice-19';
+const VERSION = 'ink-twice-20';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png', 'js/main.js',
   ...['geometry', 'ink', 'objects', 'text', 'shapes', 'search', 'sound', 'sync', 'check', 'select', 'model', 'camera', 'render', 'colour', 'pdf-path'].map((f) => `js/core/${f}.js`),
   ...['store', 'backup', 'seed', 'zip', 'files', 'pdf', 'export', 'search', 'recognise', 'sound', 'sync'].map((f) => `js/data/${f}.js`),

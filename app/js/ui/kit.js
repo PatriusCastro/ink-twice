@@ -1,5 +1,5 @@
 // Small shared UI pieces: element helper, popover, toast, paper picker.
-import { screenColours } from '../core/colour.js';
+import { fromHsv, screenColours, toHsv } from '../core/colour.js';
 import { drawPaper, toneOf } from '../core/render.js';
 import { LINE_WIDTHS, PLAIN, SIDES, SIZES, TEMPLATES, TONES, isTone, paperName, readPaper, sizeOf } from '../core/model.js';
 import { label } from './icons.js';
@@ -39,6 +39,8 @@ export const menu = {
     box.style.left = Math.max(m, Math.min(x, innerWidth - b.width - m)) + 'px';
     box.style.top = Math.max(m, y) + 'px';
   },
+  /** Moves up if it grew past the end of the screen. */
+  fit() { const box = $('#menu'), b = box.getBoundingClientRect(); if (this.at && b.bottom > innerHeight - 10) box.style.top = Math.max(10, innerHeight - 10 - b.height) + 'px'; },
   close() { $('#menu').hidden = true; this.at = null; },
 };
 addEventListener('pointerdown', (e) => { if (menu.at && !e.target.closest('#menu') && !menu.at.contains(e.target)) menu.close(); }, true);
@@ -135,9 +137,62 @@ export function sizePicker(value, least = [0, 0]) {
   return { box, read: () => (list.value === 'own' ? [w, h].map((v) => Math.round(v * 100) / 100) : list.value) };
 }
 
-/** Dots for some colours and a mixer for the rest. list is of [colour, name], and pick gets the colour of a dot. */
-function colourPicker(title, list, mixing, pick) {
-  const dots = el('div', 'row'), mix = el('label', 'mix', mixing), input = el('input');
+/**
+ * A colour wheel with a brightness slider, behind a button. Use it like an input: it has a value, calls oninput
+ * while a finger moves and onchange when it lifts. box is what to put on screen.
+ */
+export function mixer(words, open = false) {
+  const box = el('div', 'mixer'), button = el('button', 'mix', words), swatch = el('i'), body = el('div'), wheel = el('div', 'wheel'), dot = el('i'), slide = el('label', 'slide', 'Brightness'), range = el('input');
+  let hue = 0, strong = 0, bright = 1, now = '#ffffff', dimmed = false; // dimmed: the brightness was set by hand
+  const draw = () => {
+    const a = hue * Math.PI / 180, full = fromHsv(hue, strong, 1);
+    dot.style.left = 50 + 50 * strong * Math.cos(a) + '%';
+    dot.style.top = 50 + 50 * strong * Math.sin(a) + '%';
+    box.style.setProperty('--c', now);
+    box.style.setProperty('--full', full);
+    range.value = bright;
+    wheel.setAttribute('aria-valuenow', Math.round(hue));
+    wheel.setAttribute('aria-valuetext', `Hue ${Math.round(hue)} degrees, strength ${Math.round(strong * 100)} percent`);
+  };
+  const self = {
+    box, oninput: null, onchange: null,
+    get value() { return now; },
+    set value(hex) { if (hex !== now) { [hue, strong, bright] = toHsv(hex); now = hex; dimmed = false; } draw(); },
+  };
+  const move = () => { now = fromHsv(hue, strong, bright); draw(); self.oninput?.(); };
+  const turn = (h, s) => { hue = (h + 360) % 360; strong = Math.max(0, Math.min(1, s)); if (!dimmed) bright = 1; move(); }; // from black, say, you get the colour you touch
+  const at = (e) => { const r = wheel.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; turn(Math.atan2(y, x) * 180 / Math.PI, Math.hypot(x, y) / (r.width / 2)); };
+  let held = null;
+  wheel.onpointerdown = (e) => { if (held !== null || e.button) return; held = e.pointerId; wheel.setPointerCapture(held); at(e); };
+  wheel.onpointermove = (e) => { if (e.pointerId === held) at(e); };
+  wheel.onpointerup = wheel.onpointercancel = (e) => { if (e.pointerId !== held) return; held = null; self.onchange?.(); };
+  wheel.onkeydown = (e) => {
+    const [h, s] = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 0.05], ArrowDown: [0, -0.05] }[e.key] ?? [];
+    if (h === undefined) return;
+    e.preventDefault();
+    e.stopPropagation(); // the page would turn
+    turn(hue + h, strong + s);
+    self.onchange?.();
+  };
+  Object.assign(wheel, { tabIndex: 0, role: 'slider', ariaLabel: 'Colour wheel', ariaValueMin: 0, ariaValueMax: 360 });
+  Object.assign(range, { type: 'range', min: 0, max: 1, step: 0.01 });
+  range.oninput = () => { bright = +range.value; dimmed = true; move(); };
+  range.onchange = () => self.onchange?.();
+  button.type = 'button';
+  const show = (on) => { body.hidden = !on; button.ariaExpanded = on; };
+  button.onclick = () => { show(body.hidden); menu.fit(); if (!body.hidden) body.scrollIntoView({ block: 'nearest' }); };
+  button.append(swatch);
+  wheel.append(dot);
+  slide.append(range);
+  body.append(wheel, slide);
+  box.append(button, body);
+  show(open);
+  return self;
+}
+
+/** Dots for some colours and a wheel for the rest. list is of [colour, name], and pick gets the colour of a dot. */
+export function colourPicker(title, list, mixing, pick) {
+  const dots = el('div', 'row'), input = mixer(mixing);
   dots.setAttribute('role', 'group');
   dots.ariaLabel = title;
   for (const [c, name] of list) {
@@ -147,9 +202,7 @@ function colourPicker(title, list, mixing, pick) {
     b.onclick = () => pick(c);
     dots.append(b);
   }
-  input.type = 'color';
-  mix.append(input);
-  return { dots, mix, input, show: (now, own) => { [...dots.children].forEach((b, i) => { b.style.setProperty('--c', list[i][0] ?? own); b.ariaPressed = list[i][0] === now; }); input.value = now ?? own; } };
+  return { dots, mix: input.box, input, show: (now, own) => { [...dots.children].forEach((b, i) => { b.style.setProperty('--c', list[i][0] ?? own); b.ariaPressed = list[i][0] === now; }); input.value = now ?? own; } };
 }
 
 const SCREENS = { '#eadfcb': 'Sand', '#f6d3dd': 'Rose', '#cfe3d2': 'Sage', '#dcd2f2': 'Lilac', '#d9dde3': 'Grey', '#2b313c': 'Slate', '#16352b': 'Forest', '#33193a': 'Plum', '#0d0d0f': 'Black' };

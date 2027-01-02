@@ -22,7 +22,7 @@ import { Pictures, picturesFor, takePicture, textPicture } from './pictures.js';
 import { openWeb, prefs } from './platform.js';
 import { Ruler } from './ruler.js';
 import { Sound } from './sound.js';
-import { $, INK, INK_NAMES, ask, choice, el, item, menu, paperPicker, screenMenu, sizePicker, toast } from './kit.js';
+import { $, colourPicker, INK, INK_NAMES, ask, choice, el, item, menu, mixer, paperPicker, screenMenu, sizePicker, toast } from './kit.js';
 
 
 const GLOW = ['#ffd400', '#ff8fb1', '#5fd6a4', '#7fc1ff', '#ff9a4d'];
@@ -1009,6 +1009,7 @@ export class Editor {
     }
     if (what === 'duplicate') this.addThings(page, things.map((s) => transformThing(s, { dx: 16, dy: 16 })));
     if (what === 'color') { this.swap(page, things, things.map((s) => dye(s, arg))); this.redraw(); }
+    if (what === 'mix') this.mixSelection(things.find(canDye));
     if (what === 'link') this.linkSelection();
     if (what === 'follow') { this.deselect(); this.follow(page, things[0]); }
     if (what === 'edit') this.type(page, things[0]);
@@ -1447,12 +1448,21 @@ export class Editor {
       this.redraw();
       toast('Second sheet cleared.', 'Undo', () => this.undo());
     };
-    $('#selmenu').innerHTML = `<button data-act="edit" data-for="text">${label('edit', 'Edit')}</button><button data-act="lock" data-for="text">${label('lock', 'Lock')}</button><button data-act="unlock" data-for="text">${label('unlock', 'Unlock')}</button><button data-act="crop" data-for="image">${label('crop', 'Crop')}</button><button data-act="follow" data-for="link">${label('link', 'Open')}</button><button data-act="duplicate">${label('clone', 'Duplicate')}</button><button data-act="copy">${label('copy', 'Copy')}</button><button data-act="link">${label('linkto', 'Link')}</button><button data-act="delete">${label('trash', 'Delete')}</button><span class="inks">${INK.slice(0, 5).map((c, i) => `<button class="ink" data-act="color" data-arg="${c}" style="--c:${c}" aria-label="Make it ${INK_NAMES[i].toLowerCase()}"></button>`).join('')}</span>`;
+    $('#selmenu').innerHTML = `<button data-act="edit" data-for="text">${label('edit', 'Edit')}</button><button data-act="lock" data-for="text">${label('lock', 'Lock')}</button><button data-act="unlock" data-for="text">${label('unlock', 'Unlock')}</button><button data-act="crop" data-for="image">${label('crop', 'Crop')}</button><button data-act="follow" data-for="link">${label('link', 'Open')}</button><button data-act="duplicate">${label('clone', 'Duplicate')}</button><button data-act="copy">${label('copy', 'Copy')}</button><button data-act="link">${label('linkto', 'Link')}</button><button data-act="delete">${label('trash', 'Delete')}</button><span class="inks">${INK.slice(0, 5).map((c, i) => `<button class="ink" data-act="color" data-arg="${c}" style="--c:${c}" aria-label="Make it ${INK_NAMES[i].toLowerCase()}"></button>`).join('')}<button class="ink any" data-act="mix" aria-label="Mix a colour for it" title="Mix a colour"></button></span>`;
     $('#selmenu').onclick = (e) => { const b = e.target.closest('button'); if (b) this.act(b.dataset.act, b.dataset.arg); };
     $('#thumbs').onclick = (e) => {
       const b = e.target.closest('button');
       if (b) b.dataset.do ? this.pageAction(b.dataset.do, +b.dataset.i) : this.go(+b.dataset.i);
     };
+  }
+
+  /** A wheel for what is selected. It changes when you let go, as one step to undo. */
+  mixSelection(first) {
+    const box = el('div', 'inkmenu'), wheel = mixer('Mix a colour', true);
+    wheel.value = first.style?.color ?? first.color;
+    wheel.onchange = () => this.act('color', wheel.value);
+    box.append(wheel.box);
+    menu.open($('#selmenu [data-act=mix]'), box);
   }
 
   saveTools() {
@@ -1500,13 +1510,10 @@ export class Editor {
     if (this.tool === 'eraser') {
       box.append(choice('Eraser removes', [['yes', 'Whole strokes'], ['no', 'Only what I touch']], t.whole ? 'yes' : 'no', (v) => { t.whole = v === 'yes'; this.saveTools(); }));
     } else {
-      const row = el('div', 'row');
-      list.forEach((c, i) => { const b = el('button', 'ink'); b.style.setProperty('--c', c); b.ariaLabel = names[i]; b.ariaPressed = t.color === c; b.onclick = () => { t.color = c; this.saveTools(); menu.close(); }; row.append(b); });
-      const mix = el('label', 'mix', 'Mix a colour'), input = el('input');
-      input.type = 'color'; input.id = 'mix'; input.value = t.color;
-      input.oninput = () => { t.color = input.value; this.saveTools(); };
-      mix.append(input);
-      box.append(row, mix);
+      const use = (c) => { t.color = c; this.saveTools(); p.show(c); }, p = colourPicker('Colours', list.map((c, i) => [c, names[i]]), 'Mix a colour', (c) => { use(c); menu.close(); });
+      p.input.oninput = () => use(p.input.value);
+      p.show(t.color);
+      box.append(p.dots, p.mix);
     }
     const s = WIDTHS[this.tool], slider = (name, key, min, max, step) => {
       const slide = el('label', 'slide', name), range = el('input');

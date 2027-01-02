@@ -36,7 +36,7 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 
 **Type.** Gabarito for everything, 400 to 800, with system fallbacks. 17 px for reading, never under 14 px.
 
-**Shape.** Buttons 14 px, menus 18 px, dialogs 24 px. Covers are 8 px at the spine and 20 px at the open side. Only things that float have a shadow, and it is soft. No outlines round cards. No blur, no gradients.
+**Shape.** Buttons 14 px, menus 18 px, dialogs 24 px. Covers are 8 px at the spine and 20 px at the open side. Only things that float have a shadow, and it is soft. No outlines round cards. No blur, and no gradients but the colour wheel's.
 
 ## Layout
 
@@ -55,6 +55,7 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 - What is picked up has a dashed rose frame: a corner knob for size, a knob below to turn, and for text a side grip for width. Its menu floats beside it and never covers it.
 - Each new tool explains itself once, in one message, the first time it is chosen.
 - Tap a tool to choose it. Tap it again for all its colours and its width.
+- Every choice of colour is a few ready-made dots, then a wheel behind a button. Touch the wheel for the colour, and slide for its brightness. Covers keep their own set, since their pictures are drawn for it.
 - Panels float over the paper and never resize it.
 - Add page sits under every page. Between two pages it shows only where there is room, so it never covers ink. The space between pages is set in the More menu and kept on the device.
 

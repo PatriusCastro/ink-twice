@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { makeStroke, outline } from '../app/js/core/ink.js';
 import { COLUMNS, PAPERS, SCHEMA, isPaper, isTone, newNotebook, newPage, paperName, pdfPage, readPaper } from '../app/js/core/model.js';
-import { contrast, screenColours } from '../app/js/core/colour.js';
+import { contrast, fromHsv, screenColours, toHsv } from '../app/js/core/colour.js';
 import { drawPaper, toneOf } from '../app/js/core/render.js';
 import { PdfPath, inkTo, pageMatrix, visibleBox } from '../app/js/core/pdf-path.js';
 import { fromBackup, makeBackup, readBackup } from '../app/js/data/backup.js';
@@ -64,6 +64,11 @@ test('a page colour of your own keeps its lines easy to see and not too strong, 
   }
   assert.ok(toneOf('#15171f', 'memory').dark && !toneOf('#fbf1de', 'memory').dark);
   for (const v of ['red', '#fff', '#FFFFFF', '#ffffff0', 'constructor', '', null, 7]) assert.ok(!isTone(v), String(v));
+});
+
+test('the colour wheel gives back the colour it was given', () => {
+  assert.deepEqual([[0, 1, 1], [60, 1, 1], [120, 1, 1], [240, 1, 0.5], [0, 0, 1], [200, 1, 0]].map((c) => fromHsv(...c)), ['#ff0000', '#ffff00', '#00ff00', '#000080', '#ffffff', '#000000']);
+  for (let n = 0; n < 0xffffff; n += 4099) { const hex = '#' + n.toString(16).padStart(6, '0'); assert.equal(fromHsv(...toHsv(hex)), hex); }
 });
 
 test('words can be read on a screen of any colour, and on its buttons', () => {

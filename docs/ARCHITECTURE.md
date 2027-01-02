@@ -178,6 +178,8 @@ Add to this list; do not rewrite history.
 
 **D49. One notebook is in memory, however many tabs are open.** Going to another tab saves and closes the one you leave, then opens the next from storage. Memory stays small on an iPad. The cost: undo starts afresh after a switch. If saving fails, the switch does not happen, so the ink stays on screen. Which notebooks are open, the screen colour and the space between pages belong to the device and do not sync.
 
+**D50. The app is hosted on Vercel, by itself.** `app/` goes up as plain files to ink-twice.vercel.app, with no build. `app/vercel.json` sends the same safety headers as `server/app.js`: change both together. There is no sync there, because `server/` is not hosted yet. Notebooks belong to the address they were made at, so the address should not change.
+
 ## Budgets
 
 | What | Target |
