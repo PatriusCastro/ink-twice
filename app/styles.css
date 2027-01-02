@@ -50,6 +50,7 @@ h1, h2, p { margin: 0; }
 #sort, .chip { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 15px 0 12px; border-radius: 14px; font-weight: 600; white-space: nowrap; max-width: 100%; }
 #sort { min-height: 48px; }
 .chip { background: var(--card); } .chip > span { overflow: hidden; text-overflow: ellipsis; } .chip[aria-pressed=true] { background: var(--act); color: var(--on-act); }
+#fresh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 20px; padding: 10px 10px 10px 20px; border-radius: 18px; background: var(--card); } #fresh[hidden] { display: none; } #fresh p { flex: 1 1 240px; line-height: 1.4; } #fresh button { background: var(--act); color: var(--on-act); }
 #filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; } #filters:empty { display: none; }
 #say { font-size: 19px; margin-bottom: 24px; text-wrap: pretty; }
 /* a folder is a zipped pouch. The covers inside it look out at the top */

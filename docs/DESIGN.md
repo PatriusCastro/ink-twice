@@ -56,6 +56,7 @@ They live at the top of `styles.css`. Each has a day and a night value, and nigh
 - Each new tool explains itself once, in one message, the first time it is chosen.
 - Tap the lasso again to choose what it picks up: any mix of kinds, or Only one. A yellow dot on the lasso says that it leaves something alone. If a loop holds only such things, a message says so and offers to pick them up.
 - Tap a tool to choose it. Tap it again for all its colours and its width.
+- When a new version has been downloaded, the shelf shows a line with Update now. In a notebook it is one message, after the stroke in hand, and then an item at the top of the More menu. It is never forced.
 - Every slider says its value above its right end: widths in millimetres as they are on paper, type in points, the rest in percent.
 - Shapes are drawn by dragging, from a tool of their own. Holding still at the end of a pen stroke still tidies it into one.
 - Paste is in the tray, in the More menu, and where you tap empty paper with the lasso. It takes a picture copied in any app, or else what was copied here. Nobody should have to save a picture first.

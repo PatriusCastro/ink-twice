@@ -1,5 +1,5 @@
 // Offline shell. Bump VERSION on every release, or iPads keep the old files.
-const VERSION = 'ink-twice-24';
+const VERSION = 'ink-twice-25';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png', 'js/main.js',
   ...['geometry', 'ink', 'objects', 'text', 'shapes', 'search', 'sound', 'sync', 'check', 'select', 'model', 'camera', 'render', 'colour', 'pdf-path'].map((f) => `js/core/${f}.js`),
   ...['store', 'backup', 'seed', 'zip', 'files', 'pdf', 'export', 'search', 'recognise', 'sound', 'sync'].map((f) => `js/data/${f}.js`),
@@ -10,8 +10,11 @@ const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.s
 // shortcut: the 168 character maps in vendor/pdfjs/cmaps are cached when first used, so some Chinese, Japanese and
 // Korean PDFs need the network once. Add them here if that bites.
 
-// No skipWaiting: a new version waits until the app is closed. Taking over sooner gives an open page half old files, half new.
+// A new version waits until the app is closed, or until its one open page asks for it and then reloads. Taking over sooner gives a page half old files, half new.
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL))));
+self.addEventListener('message', (e) => {
+  if (e.data === 'update') e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => (open.length > 1 ? e.source.postMessage('others') : self.skipWaiting())));
+});
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;

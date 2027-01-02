@@ -40,10 +40,28 @@ export function stayAwake() {
 /** Sharing a file needs a recent tap. Plain downloads do not. */
 export const canShareNow = () => !!host || !matchMedia('(pointer: coarse)').matches || (navigator.userActivation?.isActive ?? true);
 
-export function registerWorker() {
+let worker = null;
+/** onUpdate() runs when a new version has been downloaded and waits to be used. It may run again for a newer one. */
+export function registerWorker(onUpdate = () => {}) {
   if (framed || !('serviceWorker' in navigator) || !window.isSecureContext) return;
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js').then((r) => {
+    worker = r;
+    const look = () => { if (r.waiting && navigator.serviceWorker.controller) onUpdate(); };
+    const follow = () => r.installing?.addEventListener('statechange', look);
+    r.addEventListener('updatefound', follow);
+    follow();
+    look();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); // an iPad keeps the app open for days
+  }).catch(() => {});
 }
+/** Puts the waiting version to use. Resolves to 'done', when the page must reload at once, to 'others' if the app is open somewhere else too, or to 'late'. */
+export const useUpdate = () => new Promise((ok) => {
+  if (!worker?.waiting) return ok('done'); // it is in use already
+  navigator.serviceWorker.addEventListener('controllerchange', () => ok('done'), { once: true });
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'others') ok('others'); });
+  setTimeout(ok, 10000, 'late');
+  worker.waiting.postMessage('update');
+});
 
 /** What to call this device in a list of devices. */
 export function deviceName() {

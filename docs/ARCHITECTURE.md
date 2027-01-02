@@ -186,6 +186,8 @@ Add to this list; do not rewrite history.
 
 **D53. The app reads the clipboard only when Paste is tapped.** So it cannot know beforehand whether there is a picture, and Paste is always shown. A picture there wins over what was copied in the app, because copying in the app puts words on the clipboard.
 
+**D54. Update now saves, hands over and reloads.** Adds to D51. The page covers itself, saves, and asks the waiting worker to take over, then reloads at once, so it never runs on mixed files. The worker refuses while the app is open in a second tab, because that one could mix. Nothing updates while recording, or if the last changes cannot be saved. The app looks for a new version when it opens and each time it comes back to the front.
+
 ## Budgets
 
 | What | Target |

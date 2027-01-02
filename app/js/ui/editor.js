@@ -202,6 +202,15 @@ export class Editor {
   }
 
   /** One save at a time, so that each knows what the one before it wrote. */
+  /** Saves everything now. False if something could not be saved. */
+  async saved() {
+    this.deselect();
+    const at = this.cam.current();
+    if (at !== this.book.lastPage) { this.book.lastPage = at; this.bookDirty = true; }
+    await this.flush();
+    return !this.dirty.size && !this.bookDirty;
+  }
+
   flush() { return (this.flushing = Promise.resolve(this.flushing).catch(() => {}).then(() => this.write())); } // one that failed must not stop the next
   async write(tries = 0) {
     if (!this.book || (!this.bookDirty && !this.dirty.size)) return;
@@ -1687,6 +1696,7 @@ export class Editor {
     const plain = page.strokes && !page.background; // a PDF page is the size its PDF says
     if (plain) box.append(el('strong', '', 'Paper for this page'), paperPicker(page, (c) => this.setPaper(c)));
     const list = el('div', 'items');
+    if (this.onUpdate) list.append(item('update', 'Update Ink Twice', this.onUpdate));
     if (plain) list.append(item('size', 'Page size', () => this.askSize(page)));
     list.append(item('palette', 'Screen colour', () => screenMenu(at)));
     if (this.mode !== 'compare') list.append(item('paste', 'Paste', () => this.pasteAny()));

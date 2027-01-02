@@ -9,7 +9,7 @@ import { label } from './ui/icons.js';
 import { $, loading, menu, paintScreen, toast } from './ui/kit.js';
 import { Library } from './ui/library.js';
 import { Tabs } from './ui/tabs.js';
-import { canSync, registerWorker } from './ui/platform.js';
+import { canSync, registerWorker, useUpdate } from './ui/platform.js';
 import { fromLink, setUpAccount } from './ui/account.js';
 import { start as startSync } from './data/sync.js';
 import { view } from './ui/viewer.js';
@@ -67,7 +67,24 @@ async function start() {
   if (last) await open(last); else await library.show();
   $('#loading').hidden = true;
   document.body.dataset.ready = '';
-  registerWorker();
+  // Saves, lets the new version take over, and reloads, which returns to the same page.
+  const update = async () => {
+    if (editor.sound.tape) return toast('Stop the recording first, then update.');
+    const done = loading('Updating Ink Twice'); // it covers the page, so nothing can be written from here on
+    if (editor.book && !await editor.saved()) { done(); return toast('Your last changes are not saved, so the update has to wait. Make some room on this device, then try again.'); }
+    const how = await useUpdate();
+    if (how === 'done') return location.reload();
+    done();
+    toast(how === 'others' ? 'Ink Twice is open in another tab or window. Close it there, then update.' : 'The update did not start. Close Ink Twice and open it again.');
+  };
+  $('#update').onclick = update;
+  registerWorker(async () => {
+    $('#fresh').hidden = false;
+    if (editor.onUpdate) return; // said once is enough
+    editor.onUpdate = update;
+    while (!editor.quiet) await new Promise((ok) => setTimeout(ok, 400));
+    if (editor.book) toast('A new version of Ink Twice is ready.', 'Update', update);
+  });
   await sweep();
   if (await recover()) { await editor.sound.reload(); toast('A recording was cut short last time. What was recorded is saved in its notebook.'); }
   if (canSync && store.status.durable) {

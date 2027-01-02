@@ -93,16 +93,18 @@ Open the app from the Home Screen for these. Safari behaves differently.
 59. Tap Shapes twice, pick a star and drag it out with the Pencil. Try the others, dashed and dotted.
 60. Copy a picture in Photos, and one on a web page in Safari. Tap Paste in the tray each time, and allow it if iPadOS asks. Then tap empty paper with the lasso and choose Paste here. Nothing should need saving first.
 
+61. After a new version is online, open Ink Twice from the Home Screen and wait. Update now should appear on the shelf within half a minute. Write something, go back, and tap it. The app reloads, and your writing is there.
+
 ## Sync
 
 These need the sync server on an https address, and two devices. Open the app from the Home Screen.
 
-61. Sign in on the iPad with the code from the email. iPadOS may offer it above the keyboard.
-62. Add a passkey, sign out, and sign in with it.
-63. Open one page on both devices. Write on one, and count the seconds until the ink is on the other. It should be under half a minute, and the pen must not stutter when ink arrives.
-64. Turn on Airplane Mode on both. Write on the same page for a while, then turn it off. Both pages become the same, and nothing is missing.
-65. Write a page, and put the iPad to sleep at once. Wake it an hour later. The page is there, and it reaches the other device.
-66. Share a notebook with a PDF, and open the link on a phone. Turn sharing off. Within half a minute the phone shows that the link is over.
+62. Sign in on the iPad with the code from the email. iPadOS may offer it above the keyboard.
+63. Add a passkey, sign out, and sign in with it.
+64. Open one page on both devices. Write on one, and count the seconds until the ink is on the other. It should be under half a minute, and the pen must not stutter when ink arrives.
+65. Turn on Airplane Mode on both. Write on the same page for a while, then turn it off. Both pages become the same, and nothing is missing.
+66. Write a page, and put the iPad to sleep at once. Wake it an hour later. The page is there, and it reaches the other device.
+67. Share a notebook with a PDF, and open the link on a phone. Turn sharing off. Within half a minute the phone shows that the link is over.
 
 ## The gate after Phase 1: stay on the web or go native?
 
